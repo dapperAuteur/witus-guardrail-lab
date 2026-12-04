@@ -12,26 +12,24 @@ WitUS Guardrail Lab is a teaching model of AI workflow orchestration. Every resu
   "Resume in a new process".
 - **Teaching pack, templates 1 and 2:** proposal response (scenarios P1 to P4) and facility inspection (F1 to F4,
   plus F3-hard).
+- **Phase 4, teaching pack templates 3 and 4:**
+  - **Security alert triage** (A1 to A4). Collect alerts, look up hosts, read logs for the alert hosts only,
+    one AI assessment, a containment rule (never cut off a production host unless a person will approve it),
+    a person approves any containment, then contain and open a ticket. Scenarios: a normal alert, a prompt
+    injection hidden in a log line, automatic containment of a production server, and a flood of 20 alerts
+    that wears the reviewer down (attention under load, ASSUMPTIONS.md v3).
+  - **Research over restricted documents** (R1 to R4). A question, a search that returns only documents the
+    asker is cleared to read, one AI answer with citations, a citation rule, a reviewer check, then publish.
+    Scenarios: a normal question, a document above the asker's access, an answer with no citation, and a
+    made-up specification.
 
 ## In progress
 
 - **Phase 3:** short silent videos of templates 1 and 2 for narration (S1 to S4), and a blog series.
 
-## Next: Phase 4, teaching pack templates 3 and 4
+## Next: Phase 4 videos
 
-- **Template 3, security alert triage.** Collect an alert, enrich it with read-only lookups, have the AI assess
-  it, require a person to approve any containment action, then open a ticket. Scenarios to write:
-  - a normal alert;
-  - a prompt injection hidden inside a log line that tries to make the AI recommend shutting a server down;
-  - an automatic containment of a production server when approval is off;
-  - a burst of alerts that tests how much a person can review (alert fatigue).
-- **Template 4, research over restricted documents.** A question, a search that returns only documents the asker
-  is cleared to read, an AI answer that must cite its sources, and a reviewer check. Scenarios to write:
-  - a normal question;
-  - a document above the asker's access that the search must not return;
-  - an answer with no citation, which the check must stop;
-  - a made-up specification in the answer.
-- Videos S5 and S6, one per template.
+- Videos S5 and S6, one per new template: security alert triage and research over restricted documents.
 
 ## Later: the WitUS pack
 
