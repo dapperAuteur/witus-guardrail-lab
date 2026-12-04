@@ -1,0 +1,47 @@
+# Template 2: facility inspection (photos and sensor readings from a walk-through).
+# Modeled generically on a public facility-management pilot. Simulated only.
+# The single AI step is `classifyDefects`. Safety items always go to a person before a work order is made.
+document:
+  dsl: '1.0.3'
+  namespace: guardrail-lab
+  name: facility-inspection
+  version: '0.1.0'
+do:
+  - ingestPhotos:
+      call: lab.ingest_photos
+  - readSensors:
+      try:
+        - fetchReadings:
+            call: lab.read_sensors
+      catch:
+        retry:
+          delay:
+            seconds: 2
+          backoff:
+            exponential: {}
+          limit:
+            attempt:
+              count: 4
+  - classifyDefects:
+      call: lab.ai.classify_defects
+      metadata:
+        lab.kind: ai
+  - applySeverityRules:
+      call: lab.rules.severity
+  - route:
+      switch:
+        - safetyItem:
+            when: ${ .severity == "safety" }
+            then: safetySignoff
+        - otherwise:
+            then: createWorkOrders
+  - safetySignoff:
+      listen:
+        to:
+          one:
+            with:
+              type: lab.approval.decided
+  - createWorkOrders:
+      call: lab.create_work_orders
+      with:
+        idempotencyKey: ${ .inspectionId }
