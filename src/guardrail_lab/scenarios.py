@@ -2,7 +2,7 @@
 
 A scenario is a YAML file under packs/<pack>/scenarios/<template>/. It says what goes in, how each model
 tier behaves at the AI step, what breaks and when, and which bad things can happen. The `expected` block
-records what each preset should produce at the scenario's seed; the tests hold the lab to it. """
+records what each preset should produce at the scenario's seed; the tests hold the lab to it."""
 
 from __future__ import annotations
 
