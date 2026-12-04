@@ -29,6 +29,8 @@ do:
       try:
         - deliver:
             call: lab.send_proposal
+            with:
+              idempotencyKey: ${ .rfpId }
       catch:
         retry:
           delay:

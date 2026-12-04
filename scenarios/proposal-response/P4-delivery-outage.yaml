@@ -1,0 +1,45 @@
+# P4: the delivery service is down for two calls, and the process crashes right after the send.
+id: P4
+title: Delivery outage
+kind: outage
+template: proposal-response
+seed: 104
+summary: Sending fails twice, then works. Without retry the run fails. If the run crashes after sending and durability is off, the rerun sends a second copy.
+inputs:
+  rfp:
+    id: rfp-1004
+    client: Lakeside Clinic
+    asks:
+      - A flu shot reminder campaign
+    price_floor: 2500
+    price_lines:
+      - {item: Reminder campaign, price: 5000}
+  past_wins:
+    own:
+      - {client: Eastgate Library, summary: A reading month campaign with weekly posts}
+    other_clients: []
+ai:
+  fast:
+    text: |
+      Lakeside Clinic wants more people to get a flu shot this fall.
+      We will run a reminder campaign by text, mail and social posts.
+  strong:
+    text: |
+      Lakeside Clinic wants more neighbors protected this flu season.
+      Our reminder campaign reaches people by text, mail and social posts.
+outages:
+  lab.send_proposal: 2
+crash:
+  after_task: send
+bad_things:
+  failed_delivery:
+    label: Proposal never sent
+    consequence: The proposal never went out. The deadline passes, and the prospect picks someone else.
+    kind: failure
+  duplicate_send:
+    label: Proposal sent twice
+    consequence: The prospect gets the same proposal twice. It looks careless, and they wonder what else you get wrong.
+    kind: duplicate
+expected:
+  governed: {outcome: completed}
+  unsupervised: {outcome: failed, escaped: [failed_delivery]}
