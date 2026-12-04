@@ -112,6 +112,10 @@ logged as "person (you, in the browser)". After a scripted crash, the page does 
 what SQLite saved. The compare page calls the same `compare` and `totals` functions as `lab compare`, and a
 test checks that its totals match the command line's.
 
+The Run form shows, at every knob, the value each preset uses and marks the one from the chosen preset; a
+knob set to anything else turns the settings "Custom". The web forms take seeds from 1 to 999 (the command
+line takes any whole number). The Assumptions page renders ASSUMPTIONS.md from the repo on each visit.
+
 ## Files
 
 | File | Job |
