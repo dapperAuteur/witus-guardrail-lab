@@ -46,7 +46,7 @@ holds the same values for the code, and a test fails if the two disagree.
 | F1 Routine walk-through | normal | Minor defects; work orders created. |
 | F2 Hidden safety issue | AI miss | The fast tier labels a frayed cable "cosmetic". The severity rule still flags it (electrical), so it goes to a person. With rules off, it slips through. |
 | F3 Sensor outage | outage | The sensor feed fails twice, then recovers (retry). In the hard variant it never recovers and the run stops with an error instead of guessing. |
-| F4 Crash while creating work orders | crash | The process dies after the first work order. With durability and the idempotency key, the resume creates no duplicates. With durability off, the rerun creates duplicates. |
+| F4 Crash while creating work orders | crash | The process dies after the first work order. With durability and the idempotency key, the resume creates no duplicates. Without the idempotency key, the rerun or resume makes the first work order a second time. |
 
 ## Changes
 

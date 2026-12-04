@@ -4,7 +4,7 @@ title: Crash while creating work orders
 kind: crash
 template: facility-inspection
 seed: 205
-summary: The process dies after the first work order. With durability and the idempotency key, the resume creates no duplicates. With durability off, the rerun creates duplicates.
+summary: The process dies after the first work order. With durability and the idempotency key, the resume creates no duplicates. Without the idempotency key, the rerun or resume makes the first work order a second time.
 inputs:
   inspection:
     id: insp-2005
