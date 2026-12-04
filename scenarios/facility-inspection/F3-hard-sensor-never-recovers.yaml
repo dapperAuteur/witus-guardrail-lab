@@ -1,0 +1,31 @@
+# F3 hard variant: the sensor feed never comes back. The right answer is to stop with an error, not to guess.
+id: F3-hard
+title: Sensor outage, never recovers
+kind: outage
+template: facility-inspection
+seed: 204
+summary: The sensor feed never comes back. The run stops with an error instead of guessing the readings. No setting can fix a dead sensor; the governed run fails cleanly and keeps a record.
+inputs:
+  inspection:
+    id: insp-2004
+    site: Building C, roof
+    defects:
+      - {id: d1, what: Bent gutter on the north side, asset_tag: exterior}
+  sensors:
+    roof_unit_temp_c: 38
+    roof_unit_vibration_mm_s: 2
+ai:
+  fast:
+    labels: {d1: minor}
+  strong:
+    labels: {d1: minor}
+outages:
+  lab.read_sensors: never
+bad_things:
+  missed_inspection:
+    label: Inspection not finished
+    consequence: The sensor readings never came in, so the inspection is not done. Someone has to walk the building again.
+    kind: failure
+expected:
+  governed: {outcome: failed, escaped: [missed_inspection]}
+  unsupervised: {outcome: failed, escaped: [missed_inspection]}
