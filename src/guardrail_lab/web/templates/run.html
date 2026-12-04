@@ -12,7 +12,7 @@
 {% include "_live.html" %}
 <p class="links">
   <a href="/runs/{{ run.id }}/audit">Audit log for this run</a>
-  <a href="/run?template={{ run.template }}&amp;scenario={{ scenario.id }}">Run this scenario again</a>
+  <a href="{{ again }}">Run this scenario again</a>
   <a href="/compare?template={{ run.template }}&amp;scenario={{ scenario.id }}">Compare this scenario</a>
 </p>
 {% endblock %}
