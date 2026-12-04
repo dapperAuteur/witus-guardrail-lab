@@ -7,6 +7,7 @@ preset should produce at the scenario's seed; the tests hold the lab to it.
 
 from __future__ import annotations
 
+from functools import cache
 from pathlib import Path
 from typing import Any, Literal
 
@@ -96,6 +97,11 @@ def scenario_files(template: str) -> list[Path]:
 
 
 def load_scenarios(template: str) -> list[Scenario]:
+    return list(_decks(template))
+
+
+@cache  # parsed once per process; Scenario models are frozen
+def _decks(template: str) -> tuple[Scenario, ...]:
     decks = [
         Scenario.model_validate(yaml.safe_load(p.read_text(encoding="utf-8")))
         for p in scenario_files(template)
@@ -103,7 +109,7 @@ def load_scenarios(template: str) -> list[Scenario]:
     for deck in decks:
         if deck.template != template:
             raise ValueError(f"{deck.id} says template {deck.template!r} but lives under {template!r}")
-    return sorted(decks, key=lambda d: d.id)
+    return tuple(sorted(decks, key=lambda d: d.id))
 
 
 def load_scenario(template: str, scenario_id: str) -> Scenario:

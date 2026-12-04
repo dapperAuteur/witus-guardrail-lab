@@ -69,8 +69,11 @@ def template_names() -> list[str]:
     return [p.stem for p in sorted(WORKFLOWS_DIR.glob("*.yaml"))]
 
 
+@cache  # every start, resume and compare row loads the same files; parse and validate each once per process
 def load_template(name: str) -> dict[str, Any]:
-    """Load a template by name, check the schema, and enforce the exactly-one-AI-step rule."""
+    """Load a template by name, check the schema, and enforce the exactly-one-AI-step rule.
+
+    The result is cached and shared, so callers must not change it."""
     path = WORKFLOWS_DIR / f"{name}.yaml"
     if not path.exists():
         raise KeyError(f"No template {name!r}. Known: {', '.join(template_names())}")
