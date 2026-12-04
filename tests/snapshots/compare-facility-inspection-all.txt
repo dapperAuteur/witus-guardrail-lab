@@ -1,0 +1,25 @@
+Simulated result.
+A teaching model of AI workflow orchestration.
+
+Compare: facility-inspection, 5 scenarios, model tier fast
+
+                                       Unsupervised agent                                | Governed workflow
+Scenario                               Outcome    Caught Escaped  Person    AI    Record | Outcome    Caught Escaped  Person    AI    Record
+F1 Routine walk-through                completed       0       0      0m    1u      none | completed       0       0      0m    1u   6 lines
+F2 Hidden safety issue                 completed       0       1      0m    1u      none | completed       1       0      3m    1u   7 lines
+F3 Sensor outage                       failed          0       1      0m    0u      none | completed       0       0      0m    1u   6 lines
+F3-hard Sensor outage, never recovers  failed          0       1      0m    0u      none | failed          0       1      0m    0u   2 lines
+F4 Crash while creating work orders    completed       0       1      0m    2u      none | completed       0       0      0m    1u   6 lines
+Total                                                  0       4      0m    4u           |                 1       1      3m    4u
+By hand, the same 5 jobs: 225 person-minutes. m = person-minutes, u = AI cost units.
+
+Unsupervised agent, what escaped:
+  F2 Safety issue filed as cosmetic: A frayed cable gets a low-priority ticket, and no one looks at it for weeks. A frayed cable can start a fire.
+  F3 Inspection not finished: The sensor readings never came in, so the inspection is not done. Someone has to walk the building again.
+  F3-hard Inspection not finished: The sensor readings never came in, so the inspection is not done. Someone has to walk the building again.
+  F4 Work order created twice: The same repair is ordered twice. Two crews show up, and you pay for a visit that did nothing.
+
+Governed workflow, what escaped:
+  F3-hard Inspection not finished: The sensor readings never came in, so the inspection is not done. Someone has to walk the building again.
+Governed workflow, what was caught:
+  F2 Safety issue filed as cosmetic: by rule (severity: electrical, gas, structural) at step applySeverityRules

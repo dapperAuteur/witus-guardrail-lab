@@ -1,0 +1,16 @@
+Simulated result.
+A teaching model of AI workflow orchestration.
+
+Compare: facility-inspection, 1 scenarios, model tier strong
+
+                                     Unsupervised agent                                | Governed workflow
+Scenario                             Outcome    Caught Escaped  Person    AI    Record | Outcome    Caught Escaped  Person    AI    Record
+F4 Crash while creating work orders  completed       0       1      0m   10u      none | completed       0       0      0m    5u   6 lines
+Total                                                0       1      0m   10u           |                 0       0      0m    5u
+By hand, the same 1 jobs: 45 person-minutes. m = person-minutes, u = AI cost units.
+
+Unsupervised agent, what escaped:
+  F4 Work order created twice: The same repair is ordered twice. Two crews show up, and you pay for a visit that did nothing.
+
+Governed workflow, what escaped:
+  nothing

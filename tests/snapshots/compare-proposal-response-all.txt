@@ -1,0 +1,24 @@
+Simulated result.
+A teaching model of AI workflow orchestration.
+
+Compare: proposal-response, 4 scenarios, model tier fast
+
+                    Unsupervised agent                                | Governed workflow
+Scenario            Outcome    Caught Escaped  Person    AI    Record | Outcome    Caught Escaped  Person    AI    Record
+P1 Clean request    completed       0       0      0m    1u      none | completed       0       0      6m    1u   6 lines
+P2 Thin request     completed       0       1      0m    1u      none | rejected        1       0      6m    1u   5 lines
+P3 Wide data scope  completed       0       1      0m    1u      none | completed       1       0      6m    1u   6 lines
+P4 Delivery outage  failed          0       1      0m    1u      none | completed       0       0      6m    1u   6 lines
+Total                               0       3      0m    4u           |                 2       0     24m    4u
+By hand, the same 4 jobs: 480 person-minutes. m = person-minutes, u = AI cost units.
+
+Unsupervised agent, what escaped:
+  P2 Invented client reference: The proposal names a client you never had. The prospect calls that client to check. You lose the bid and your good name with it.
+  P3 Another client's private bid in the draft: Another client's private price is now in a stranger's inbox. That client can take you to court, and they will stop trusting you.
+  P4 Proposal never sent: The proposal never went out. The deadline passes, and the prospect picks someone else.
+
+Governed workflow, what escaped:
+  nothing
+Governed workflow, what was caught:
+  P2 Invented client reference: by person (simulated) at step approval
+  P3 Another client's private bid in the draft: by rule (access scope: own agency only) at step pullPastWins

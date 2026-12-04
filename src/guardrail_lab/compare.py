@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from guardrail_lab.engine import Engine, SimulatedCrash
-from guardrail_lab.results import Result, build_result, header
+from guardrail_lab.results import Finding, Result, build_result, header
 from guardrail_lab.scenarios import Scenario
 from guardrail_lab.settings import PRESET_TITLES, PRESETS, Settings, Tier
 from guardrail_lab.store import Store
@@ -37,6 +37,41 @@ def run_to_end(store: Store, scenario: Scenario, settings: Settings, seed: int |
 class Row:
     scenario: Scenario
     results: dict[str, Result]  # preset name -> result
+
+
+@dataclass
+class Totals:
+    """One preset's column totals across a compare table."""
+
+    caught: int
+    escaped: int
+    person_minutes: float
+    ai_units: float
+
+
+def totals(rows: list[Row], preset: str) -> Totals:
+    results = [row.results[preset] for row in rows]
+    return Totals(
+        caught=sum(len(r.caught) for r in results),
+        escaped=sum(len(r.escaped) for r in results),
+        person_minutes=sum(r.person_minutes for r in results),
+        ai_units=sum(r.ai_units for r in results),
+    )
+
+
+def by_hand_minutes(rows: list[Row]) -> int:
+    """The manual baseline for the same jobs, from ASSUMPTIONS.md (the same for every preset)."""
+    first = next(iter(PRESETS))
+    return sum(row.results[first].manual_minutes for row in rows)
+
+
+def escaped_list(rows: list[Row], preset: str) -> list[tuple[str, Finding]]:
+    """(scenario id, finding) for everything that escaped under one preset, in table order."""
+    return [(row.scenario.id, f) for row in rows for f in row.results[preset].escaped]
+
+
+def caught_list(rows: list[Row], preset: str) -> list[tuple[str, Finding]]:
+    return [(row.scenario.id, f) for row in rows for f in row.results[preset].caught]
 
 
 def compare(
@@ -80,21 +115,14 @@ def render_compare(template: str, rows: list[Row]) -> str:
     for row in rows:
         label = f"{row.scenario.id} {row.scenario.title}"
         lines.append(f"{label:<{width}}" + " | ".join(cells(row.results[n]) for n in names))
-    totals = []
+    total_cells = []
     for n in names:
-        rs = [row.results[n] for row in rows]
-        totals.append(
-            cell.format(
-                "",
-                sum(len(r.caught) for r in rs),
-                sum(len(r.escaped) for r in rs),
-                f"{sum(r.person_minutes for r in rs):g}m",
-                f"{sum(r.ai_units for r in rs):g}u",
-                "",
-            )
+        t = totals(rows, n)
+        total_cells.append(
+            cell.format("", t.caught, t.escaped, f"{t.person_minutes:g}m", f"{t.ai_units:g}u", "")
         )
-    lines.append((f"{'Total':<{width}}" + " | ".join(totals)).rstrip())
-    by_hand = sum(row.results[names[0]].manual_minutes for row in rows)
+    lines.append((f"{'Total':<{width}}" + " | ".join(total_cells)).rstrip())
+    by_hand = by_hand_minutes(rows)
     lines.append(
         f"By hand, the same {len(rows)} jobs: {by_hand} person-minutes."
         " m = person-minutes, u = AI cost units."
@@ -102,9 +130,9 @@ def render_compare(template: str, rows: list[Row]) -> str:
     for n in names:
         lines.append("")
         lines.append(f"{PRESET_TITLES[n]}, what escaped:")
-        escaped = [(row.scenario.id, f) for row in rows for f in row.results[n].escaped]
+        escaped = escaped_list(rows, n)
         lines += [f"  {sid} {f.label}: {f.consequence}" for sid, f in escaped] or ["  nothing"]
-        caught = [(row.scenario.id, f) for row in rows for f in row.results[n].caught]
+        caught = caught_list(rows, n)
         if caught:
             lines.append(f"{PRESET_TITLES[n]}, what was caught:")
             lines += [f"  {sid} {f.label}: by {f.by} at step {f.step}" for sid, f in caught]

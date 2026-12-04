@@ -16,12 +16,20 @@ from guardrail_lab.compare import compare, render_compare
 from guardrail_lab.engine import CRASH_EXIT_CODE, Engine, Event, clock_text
 from guardrail_lab.results import build_result, render
 from guardrail_lab.scenarios import load_scenario, load_scenarios
-from guardrail_lab.settings import PRESETS, Autonomy, Scope, Settings, Tier, title_for
+from guardrail_lab.settings import (
+    PRESETS,
+    SWITCHES,
+    Autonomy,
+    Scope,
+    Settings,
+    Tier,
+    settings_for,
+    title_for,
+)
 from guardrail_lab.spec import REPO_ROOT, ai_steps, load_template, pack_of, template_names
 from guardrail_lab.store import Store
 
 FAILED_EXIT_CODE = 3
-SWITCHES = ("approval", "rules", "durability", "retry", "idempotency", "audit")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -88,16 +96,13 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def settings_from(args: argparse.Namespace) -> Settings:
-    changes: dict[str, object] = {
-        name: getattr(args, name) == "on" for name in SWITCHES if getattr(args, name)
-    }
-    if args.autonomy:
-        changes["autonomy"] = Autonomy(args.autonomy)
-    if args.model:
-        changes["model"] = Tier(args.model)
-    if args.scope:
-        changes["data_scope"] = Scope(args.scope)
-    return PRESETS[args.preset].model_copy(update=changes)
+    return settings_for(
+        args.preset,
+        autonomy=args.autonomy,
+        model=args.model,
+        scope=args.scope,
+        switches={name: getattr(args, name) for name in SWITCHES},
+    )
 
 
 # Commands --------------------------------------------------------------------------------------------------
