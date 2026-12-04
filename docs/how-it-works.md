@@ -103,6 +103,15 @@ AI workflow orchestration."
 `lab compare` runs each scenario under both presets in one process with the simulated person. When a scripted
 crash fires, compare resumes the run right away from SQLite, the same way `lab resume` does.
 
+## 8. The web pages
+
+`lab web` serves the same runs. A run started in the browser goes through the same engine in a background
+thread, so the page can show each task as it finishes. A person who approves or rejects in the browser is
+logged as "person (you, in the browser)". After a scripted crash, the page does not resume the run itself:
+"Resume in a new process" starts `lab resume <run-id>` as a child process, so what it can pick up is only
+what SQLite saved. The compare page calls the same `compare` and `totals` functions as `lab compare`, and a
+test checks that its totals match the command line's.
+
 ## Files
 
 | File | Job |
@@ -118,3 +127,6 @@ crash fires, compare resumes the run right away from SQLite, the same way `lab r
 | `assumptions.py` | The numbers from ASSUMPTIONS.md. A test keeps them in step. |
 | `results.py`, `compare.py` | Results and the side by side table. |
 | `cli.py` | The `lab` command. |
+| `web/app.py` | The web pages (`lab web`). They call the functions above and add no rules of their own. |
+| `web/runner.py` | Runs the engine in a background thread for the pages, and starts `lab resume` as a child process. |
+| `web/templates/`, `web/static/` | The page templates, the style sheet and the vendored HTMX file with its license. |

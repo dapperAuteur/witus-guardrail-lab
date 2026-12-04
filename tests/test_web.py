@@ -332,6 +332,17 @@ def test_resume_in_a_new_process_with_durability_off(client: TestClient, tmp_pat
     assert duplicates(world) == 1
 
 
+def test_p4_crash_after_an_approval_then_resume(client: TestClient) -> None:
+    run_id = start(client, "proposal-response/P4")
+    client.post(f"/runs/{run_id}/approve")
+    runner(client).wait(run_id)
+    assert "Resume in a new process" in text(client.get(f"/runs/{run_id}").text)
+    client.post(f"/runs/{run_id}/resume")
+    runner(client).wait(run_id)
+    shown = text(client.get(f"/runs/{run_id}").text)
+    assert "Outcome completed" in shown and "Outside world 1 action" in shown
+
+
 # The command ---------------------------------------------------------------------------------------------
 
 

@@ -41,6 +41,46 @@ Runs are saved in `runs/lab.sqlite` (not tracked by git; delete the folder to st
 Exit codes: 0 when the run reached a simulated outcome (completed, waiting, rejected, stopped by a rule),
 3 when the simulated run failed, 75 when a scripted crash ended the process, 1 for a lab error.
 
+## Web pages
+
+```bash
+uv sync
+uv run lab web                       # http://127.0.0.1:8765/
+uv run lab web --port 9000 --pace 0  # another port, no pause between tasks
+```
+
+The pages use the same runs file as the command line (`runs/lab.sqlite`, or `--runs-dir` placed before
+`web`), so a run started in the browser can be resumed, approved or audited from the terminal, and the other
+way around. They listen on this computer only unless you pass `--host`. Stop them with Ctrl+C.
+
+`--pace` is a real pause, in seconds, after each task (0.5 by default) so you can watch the timeline fill in.
+It changes no simulated number.
+
+| Page | Address | What it does |
+|---|---|---|
+| Home | `/` | Lists the templates by pack, with each template's tasks, its one AI step and its scenarios. |
+| Run | `/run` | Pick a template and scenario, a preset, any knob, a seed, and whether a simulated person decides. |
+| Run page | `/runs/<run-id>` | The timeline as tasks finish, then the results. |
+| Approve | on the run page | When a run waits for a person, it shows what to review (the draft or the safety items, never the answer) with Approve and Reject buttons. They call the engine's approve and reject. |
+| Results | on the run page | Starts with "Simulated result." Outcome, what was caught, what escaped (each with its consequence card), effort (person-minutes, AI cost units and the by-hand baseline) and the record. |
+| Crash and resume | on the run page | A scenario with a scripted crash (F4, P4) stops mid-run. "Resume in a new process" starts `lab resume <run-id>` as a separate program and shows its output and exit code. That program knows only what SQLite saved. |
+| Compare | `/compare` | One scenario, or a template's whole deck, under both presets side by side, with the same table and lists as `lab compare`. |
+| Audit | `/runs/<run-id>/audit` | The run's audit log as a table and as raw JSON lines, or "No record" when audit was off. |
+
+How the pages are built: FastAPI, Jinja2 templates and HTMX 2.0.11. HTMX is a single file in
+`src/guardrail_lab/web/static/` with its license (Zero-Clause BSD) beside it. Nothing loads from the
+internet and there is no JavaScript build. HTMX only refreshes the timeline while a run is busy. With
+JavaScript off, the page refreshes itself until the run is done, and every result reads the same.
+
+The pages are made to be filmed at 1920 by 1080: 20 pixel base text, labels on every control, a visible
+focus ring, and light and dark colors that follow the system setting.
+
+When you start F4 in the browser, the engine runs in the page server and stops at the scripted crash. The
+resume is the real test: a new process that reads SQLite. With durability and idempotency keys on, it picks
+up at `createWorkOrders` and makes no second work order. With both off, it starts over, the AI step runs
+again, and the first work order is made twice. With durability off but keys on, it starts over, but the key
+stops the repeat.
+
 ## The knobs
 
 `lab run` starts from a preset (`--preset governed`, the default, or `--preset unsupervised`) and lets you
@@ -96,8 +136,8 @@ the result each preset should give at its seed. The tests check every scenario u
 
 ## Status
 
-Phase 1 of the build plan: the engine, both templates with their scenarios, the command line and the tests.
-Web pages and videos come next.
+Phase 2 of the build plan: the engine, both templates with their scenarios, the command line, the web pages
+and the tests. Videos come next.
 
 ## Gates
 
