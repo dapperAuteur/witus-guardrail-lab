@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Run a scenario</h1>
+<p>Pick a scenario, start from a preset, and change any knob. A knob left on "Use the preset" keeps the preset's value.</p>
+<form method="post" action="/runs" class="stack">
+  <div class="field">
+    {% with allow_all = false %}{% include "_target.html" %}{% endwith %}
+  </div>
+  <fieldset>
+    <legend>Preset</legend>
+    {% for name, label in presets.items() %}
+    <div class="choice">
+      <input type="radio" id="preset-{{ name }}" name="preset" value="{{ name }}" {% if name == "governed" %}checked{% endif %}>
+      <label for="preset-{{ name }}">{{ label }}</label>
+    </div>
+    {% endfor %}
+  </fieldset>
+  <fieldset>
+    <legend>Knobs</legend>
+    <div class="knobs">
+      {% for k in knobs %}
+      <div class="field">
+        <label for="knob-{{ k.name }}">{{ k.title }}</label>
+        <select id="knob-{{ k.name }}" name="{{ k.name }}" aria-describedby="help-{{ k.name }}">
+          <option value="">Use the preset</option>
+          {% for c in k.choices %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+        </select>
+        <p class="hint" id="help-{{ k.name }}">{{ k.help }} Governed: {{ k.preset_values.governed }}. Unsupervised: {{ k.preset_values.unsupervised }}.</p>
+      </div>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <div class="field">
+    <label for="seed">Seed</label>
+    <input id="seed" name="seed" type="number" inputmode="numeric" aria-describedby="help-seed">
+    <p class="hint" id="help-seed">Leave it empty to use the scenario's own seed. A seed changes the simulated person's luck.</p>
+  </div>
+  <div class="choice">
+    <input type="checkbox" id="auto_approver" name="auto_approver" value="on" aria-describedby="help-auto">
+    <label for="auto_approver">A simulated person decides at approval steps</label>
+  </div>
+  <p class="hint" id="help-auto">Leave it unchecked to be the person yourself: the run stops at the approval step and waits for you.</p>
+  <p><button type="submit">Run it</button></p>
+</form>
+{% endblock %}

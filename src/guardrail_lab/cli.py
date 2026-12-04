@@ -92,6 +92,17 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("--model", choices=[t.value for t in Tier], help="model tier for both presets")
     c.add_argument("--seed", type=int)
     c.set_defaults(handler=cmd_compare)
+
+    w = sub.add_parser("web", help="start the web pages (default http://127.0.0.1:8765)")
+    w.add_argument("--host", default="127.0.0.1", help="address to listen on (default: this computer only)")
+    w.add_argument("--port", type=int, default=8765)
+    w.add_argument(
+        "--pace",
+        type=float,
+        default=0.5,
+        help="real seconds to pause after each task so you can watch the timeline (default 0.5; 0 = none)",
+    )
+    w.set_defaults(handler=cmd_web)
     return p
 
 
@@ -175,6 +186,17 @@ def cmd_compare(args: argparse.Namespace, store: Store) -> int:
     decks = load_scenarios(args.template) if args.all else [load_scenario(args.template, args.scenario)]
     rows = compare(store, decks, Tier(args.model) if args.model else None, args.seed)
     print(render_compare(args.template, rows))
+    return 0
+
+
+def cmd_web(args: argparse.Namespace, store: Store) -> int:
+    import uvicorn  # only the web command needs the web packages
+
+    from guardrail_lab.web import create_app
+
+    app = create_app(Path(args.runs_dir), pace=args.pace)
+    print(f"{LABEL} Web pages at http://{args.host}:{args.port}/  (Ctrl+C to stop)")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
 
 

@@ -1,0 +1,38 @@
+<section class="panel results" aria-labelledby="results-h">
+  <p class="simulated"><strong>{{ SIMULATED }}</strong> {{ LABEL }}</p>
+  <h2 id="results-h">Results</h2>
+  <dl class="facts">
+    <dt>Outcome</dt><dd>{{ result.outcome_detail }}</dd>
+    {% if result.run.starts > 1 %}<dt>Starts</dt><dd>{{ result.run.starts }} (it stopped and was picked up again by a new process)</dd>{% endif %}
+    <dt>Outside world</dt><dd>{{ result.outside|length|plural("action") }}{% if result.repeats %}, {{ result.repeats }} of them {{ "a repeat" if result.repeats == 1 else "repeats" }}{% endif %}</dd>
+    <dt>Effort</dt><dd>{{ result.person_minutes|plural("person-minute") }} and {{ result.ai_units|plural("AI cost unit") }} (by hand: {{ result.manual_minutes }} person-minutes)</dd>
+    <dt>Record</dt><dd>{% if result.audit_lines is none %}no record (audit log was off){% else %}<a href="/runs/{{ result.run.id }}/audit">audit log, {{ result.audit_lines|plural("line") }}</a>{% endif %}</dd>
+  </dl>
+
+  <h3>Caught</h3>
+  {% if result.caught %}
+  <ul class="cards">
+    {% for f in result.caught %}
+    <li class="card caught"><strong>{{ f.label }}</strong><br>Caught by {{ f.by }} at step {{ f.step }}.</li>
+    {% endfor %}
+  </ul>
+  {% else %}<p>None.</p>{% endif %}
+
+  <h3>Escaped</h3>
+  {% if result.escaped %}
+  <ul class="cards">
+    {% for f in result.escaped %}
+    <li class="card escaped">
+      <strong>{{ f.label }}</strong>
+      <p class="where">Reached the outside world at step {{ f.step }}.</p>
+      <p>{{ f.consequence }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p>None.</p>{% endif %}
+
+  {% if result.shown_held %}
+  <h3>Held back, never sent</h3>
+  <ul>{% for f in result.shown_held %}<li>{{ f.label }}</li>{% endfor %}</ul>
+  {% endif %}
+</section>

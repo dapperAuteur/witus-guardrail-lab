@@ -1,0 +1,14 @@
+{# One picker for template and scenario together, so it works without JavaScript. #}
+<label for="target">Template and scenario</label>
+<select id="target" name="target" required>
+  {% for pack, template, scenarios in decks %}
+  <optgroup label="{{ template }} ({{ pack }} pack)">
+    {% if allow_all %}
+    <option value="{{ template }}/*" {% if selected == (template ~ "/*")|lower %}selected{% endif %}>{{ template }}: every scenario</option>
+    {% endif %}
+    {% for s in scenarios %}
+    <option value="{{ template }}/{{ s.id }}" {% if selected == (template ~ "/" ~ s.id)|lower %}selected{% endif %}>{{ template }}: {{ s.id }} {{ s.title }}</option>
+    {% endfor %}
+  </optgroup>
+  {% endfor %}
+</select>

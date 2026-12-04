@@ -5,6 +5,7 @@ Each knob switches off one guardrail so you can watch what breaks (plan 43, sect
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
@@ -100,7 +101,7 @@ def settings_for(
     autonomy: str | None = None,
     model: str | None = None,
     scope: str | None = None,
-    switches: dict[str, str | None] | None = None,
+    switches: Mapping[str, str | None] | None = None,
 ) -> Settings:
     """Start from a preset and change only the knobs that were given. Switch values are "on" or "off".
 

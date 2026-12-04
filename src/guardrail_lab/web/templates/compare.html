@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Compare: unsupervised agent and governed workflow</h1>
+<p>The same scenarios, run twice: once as an unsupervised agent (no approval, all data, no rules, no durability, no log) and once as the governed workflow. A simulated person decides at approval steps.</p>
+<form method="post" action="/compare" class="stack">
+  <div class="field">
+    {% with allow_all = true %}{% include "_target.html" %}{% endwith %}
+  </div>
+  <div class="row">
+    <div class="field">
+      <label for="model">Model tier for both</label>
+      <select id="model" name="model" aria-describedby="help-model">
+        <option value="" {% if not model %}selected{% endif %}>Use the presets (fast)</option>
+        <option value="fast" {% if model == "fast" %}selected{% endif %}>fast</option>
+        <option value="strong" {% if model == "strong" %}selected{% endif %}>strong</option>
+      </select>
+      <p class="hint" id="help-model">Both presets use the same tier, so the comparison is about guardrails and not about the model.</p>
+    </div>
+    <div class="field">
+      <label for="seed">Seed</label>
+      <input id="seed" name="seed" type="number" inputmode="numeric" value="{{ seed }}" aria-describedby="help-seed">
+      <p class="hint" id="help-seed">Leave it empty to use each scenario's own seed.</p>
+    </div>
+  </div>
+  <p><button type="submit">Compare</button></p>
+</form>
+
+{% if table %}
+<section class="panel results" aria-labelledby="compare-h">
+  <p class="simulated"><strong>{{ SIMULATED }}</strong> {{ LABEL }}</p>
+  <h2 id="compare-h">Compare: {{ table.template }}, {{ table.rows|length|plural("scenario") }}, model tier {{ table.model }}</h2>
+  <div class="scroll">
+  <table class="compare">
+    <caption>m = person-minutes, u = AI cost units. Each outcome links to its run.</caption>
+    <colgroup><col></colgroup>
+    {% for n in table.names %}<colgroup span="6"></colgroup>{% endfor %}
+    <thead>
+      <tr>
+        <td></td>
+        {% for n in table.names %}<th scope="colgroup" colspan="6">{{ titles[n] }}</th>{% endfor %}
+      </tr>
+      <tr>
+        <th scope="col">Scenario</th>
+        {% for n in table.names %}
+        <th scope="col">Outcome</th><th scope="col">Caught</th><th scope="col">Escaped</th><th scope="col">Person</th><th scope="col">AI</th><th scope="col">Record</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in table.rows %}
+      <tr>
+        <th scope="row">{{ row.scenario.id }} {{ row.scenario.title }}</th>
+        {% for n in table.names %}{% set r = row.results[n] %}
+        <td class="group-start"><a href="/runs/{{ r.run.id }}">{{ r.run.status }}</a></td>
+        <td class="n">{{ r.caught|length }}</td>
+        <td class="n">{{ r.escaped|length }}</td>
+        <td class="n">{{ r.person_minutes|num }}m</td>
+        <td class="n">{{ r.ai_units|num }}u</td>
+        <td class="n">{% if r.audit_lines is none %}none{% else %}{{ r.audit_lines }} lines{% endif %}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr>
+        <th scope="row">Total</th>
+        {% for n in table.names %}{% set t = table.totals[n] %}
+        <td class="group-start"></td>
+        <td class="n" data-total="{{ n }}-caught">{{ t.caught }}</td>
+        <td class="n" data-total="{{ n }}-escaped">{{ t.escaped }}</td>
+        <td class="n" data-total="{{ n }}-person">{{ t.person_minutes|num }}m</td>
+        <td class="n" data-total="{{ n }}-ai">{{ t.ai_units|num }}u</td>
+        <td></td>
+        {% endfor %}
+      </tr>
+    </tfoot>
+  </table>
+  </div>
+  <p data-total="by-hand">By hand, the same {{ table.rows|length }} jobs: {{ table.by_hand }} person-minutes.</p>
+
+  <div class="columns">
+    {% for n in table.names %}
+    <section aria-labelledby="lists-{{ n }}">
+      <h3 id="lists-{{ n }}">{{ titles[n] }}</h3>
+      <h4>What escaped</h4>
+      {% if table.escaped[n] %}
+      <ul class="cards">
+        {% for sid, f in table.escaped[n] %}
+        <li class="card escaped"><strong>{{ sid }} {{ f.label }}</strong><p>{{ f.consequence }}</p></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p>Nothing.</p>{% endif %}
+      {% if table.caught[n] %}
+      <h4>What was caught</h4>
+      <ul class="cards">
+        {% for sid, f in table.caught[n] %}
+        <li class="card caught"><strong>{{ sid }} {{ f.label }}</strong><br>By {{ f.by }} at step {{ f.step }}.</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
