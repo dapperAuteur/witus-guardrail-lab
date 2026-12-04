@@ -3,7 +3,7 @@
   <h2 id="results-h">Results</h2>
   <dl class="facts">
     <dt>Outcome</dt><dd>{{ result.outcome_detail }}</dd>
-    {% if result.run.starts > 1 %}<dt>Starts</dt><dd>{{ result.run.starts }} (it stopped and was picked up again by a new process)</dd>{% endif %}
+    {% if result.run.starts > 1 %}<dt>Starts</dt><dd>{{ result.run.starts }} (the run stopped and was started again)</dd>{% endif %}
     <dt>Outside world</dt><dd>{{ result.outside|length|plural("action") }}{% if result.repeats %}, {{ result.repeats }} of them {{ "a repeat" if result.repeats == 1 else "repeats" }}{% endif %}</dd>
     <dt>Effort</dt><dd>{{ result.person_minutes|plural("person-minute") }} and {{ result.ai_units|plural("AI cost unit") }} (by hand: {{ result.manual_minutes }} person-minutes)</dd>
     <dt>Record</dt><dd>{% if result.audit_lines is none %}no record (audit log was off){% else %}<a href="/runs/{{ result.run.id }}/audit">audit log, {{ result.audit_lines|plural("line") }}</a>{% endif %}</dd>
