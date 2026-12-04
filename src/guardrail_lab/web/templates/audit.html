@@ -10,8 +10,22 @@
   {% elif not lines %}
   <p>The audit log is on, but no task has finished yet.</p>
   {% else %}
+  <nav class="views" aria-label="How to show the log">
+    <ul>
+      <li><a href="/runs/{{ run.id }}/audit?view=table"{% if view == "table" %} class="current" aria-current="page"{% endif %}>Table{% if view == "table" %} (shown){% endif %}</a></li>
+      <li><a href="/runs/{{ run.id }}/audit?view=json"{% if view == "json" %} class="current" aria-current="page"{% endif %}>Pretty JSON{% if view == "json" %} (shown){% endif %}</a></li>
+    </ul>
+  </nav>
+  {% if view == "json" %}
+  <p class="caption">{{ lines|length|plural("line") }}, one per finished task, each set out as indented JSON. Times are on the simulated clock.</p>
+  <ol class="json-lines">
+    {% for p in pretty %}
+    <li><pre class="json">{{ p }}</pre></li>
+    {% endfor %}
+  </ol>
+  {% else %}
   <div class="scroll">
-  <table>
+  <table class="striped">
     <caption>{{ lines|length|plural("line") }}, one per finished task. Times are on the simulated clock.</caption>
     <thead>
       <tr><th scope="col">Time</th><th scope="col">Start</th><th scope="col">Task</th><th scope="col">Kind</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Decided by</th></tr>
@@ -30,6 +44,7 @@
     <summary>The raw log, one JSON line per task (the same as <code>lab audit {{ run.id }}</code>)</summary>
     <pre class="output">{{ raw|join("\n") }}</pre>
   </details>
+  {% endif %}
   {% endif %}
 </section>
 {% endblock %}

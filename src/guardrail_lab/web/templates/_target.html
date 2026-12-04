@@ -7,7 +7,7 @@
     <option value="{{ template }}/*" {% if selected == (template ~ "/*")|lower %}selected{% endif %}>{{ template }}: every scenario</option>
     {% endif %}
     {% for s in scenarios %}
-    <option value="{{ template }}/{{ s.id }}" {% if selected == (template ~ "/" ~ s.id)|lower %}selected{% endif %}>{{ template }}: {{ s.id }} {{ s.title }}</option>
+    <option value="{{ template }}/{{ s.id }}" {% if selected == (template ~ "/" ~ s.id)|lower %}selected {% endif %}data-seed="{{ s.seed }}">{{ template }}: {{ s.id }} {{ s.title }} (seed {{ s.seed }})</option>
     {% endfor %}
   </optgroup>
   {% endfor %}

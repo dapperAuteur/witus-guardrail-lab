@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% block head %}<script src="/static/lab.js" defer></script>{% endblock %}
 {% block main %}
 <h1>Run a scenario</h1>
-<p>Pick a scenario, start from a preset, and change any knob. A knob left on "Use the preset" keeps the preset's value.</p>
-<form method="post" action="/runs" class="stack">
+<p>Pick a scenario and a preset. Each knob shows the value both presets use, and marks the one from your preset. Change any knob to make your own custom settings.</p>
+<form method="post" action="/runs" class="stack" data-run-form data-titles='{{ presets|tojson }}'>
   <div class="field">
     {% with allow_all = false %}{% include "_target.html" %}{% endwith %}
   </div>
@@ -10,33 +11,52 @@
     <legend>Preset</legend>
     {% for name, label in presets.items() %}
     <div class="choice">
-      <input type="radio" id="preset-{{ name }}" name="preset" value="{{ name }}" {% if name == "governed" %}checked{% endif %}>
+      <input type="radio" id="preset-{{ name }}" name="preset" value="{{ name }}" aria-describedby="about-preset-{{ name }}" {% if name == preset %}checked{% endif %}>
       <label for="preset-{{ name }}">{{ label }}</label>
     </div>
+    <p class="hint indent" id="about-preset-{{ name }}">{% for k in knobs %}{{ k.title }} {{ k.preset_values[name] }}{{ ", " if not loop.last else "." }}{% endfor %}</p>
     {% endfor %}
+    <noscript>
+      <p class="hint">With JavaScript off, the marks below show the preset this page opened with ({{ presets[preset] }}). To mark the other one, open the form with
+      {% for name, label in presets.items() %}{% if name != preset %}<a href="/run?template={{ selected.split('/')[0] }}&amp;scenario={{ selected.split('/')[1] }}&amp;preset={{ name }}">the {{ label }} preset</a>{% endif %}{% endfor %}.
+      Both presets' values are always listed at every knob.</p>
+    </noscript>
   </fieldset>
   <fieldset>
     <legend>Knobs</legend>
+    <p id="settings-status" class="status-box{% if changed %} custom{% endif %}" aria-live="polite">{{ settings_line }}</p>
     <div class="knobs">
-      {% for k in knobs %}
-      <div class="field">
+      {% for k in knobs %}{% set change = changed.get(k.name) %}
+      <div class="field knob{% if change %} changed{% endif %}" data-knob="{{ k.name }}" data-title="{{ k.title }}">
         <label for="knob-{{ k.name }}">{{ k.title }}</label>
-        <select id="knob-{{ k.name }}" name="{{ k.name }}" aria-describedby="help-{{ k.name }}">
+        <select id="knob-{{ k.name }}" name="{{ k.name }}" aria-describedby="values-{{ k.name }} state-{{ k.name }} help-{{ k.name }}"
+          {% for p in presets %}data-{{ p }}="{{ k.preset_values[p] }}" {% endfor %}>
           <option value="">Use the preset</option>
-          {% for c in k.choices %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+          {% for c in k.choices %}{% set users = k.used_by(c) %}
+          <option value="{{ c }}" {% if picked[k.name] == c %}selected{% endif %}>{{ c }}{% if users|length == presets|length %} (both presets){% elif users %} ({{ users|join(", ") }}){% endif %}</option>
+          {% endfor %}
         </select>
-        <p class="hint" id="help-{{ k.name }}">{{ k.help }} Governed: {{ k.preset_values.governed }}. Unsupervised: {{ k.preset_values.unsupervised }}.</p>
+        <ul class="chips" id="values-{{ k.name }}">
+          {% for p, label in presets.items() %}
+          <li class="chip{% if p == preset %} current{% endif %}" data-preset="{{ p }}">{{ label }}: <strong>{{ k.preset_values[p] }}</strong><span class="mark"{% if p != preset %} hidden{% endif %}> (your preset)</span></li>
+          {% endfor %}
+        </ul>
+        <p class="changed-note" id="state-{{ k.name }}"{% if not change %} hidden{% endif %}>{% if change %}Custom: you picked {{ change.picked }}. {{ presets[preset] }} uses {{ change.preset_value }}.{% endif %}</p>
+        <p class="hint" id="help-{{ k.name }}">{{ k.help }}</p>
       </div>
       {% endfor %}
     </div>
   </fieldset>
   <div class="field">
-    <label for="seed">Seed</label>
-    <input id="seed" name="seed" type="number" inputmode="numeric" aria-describedby="help-seed">
-    <p class="hint" id="help-seed">Leave it empty to use the scenario's own seed. A seed changes the simulated person's luck.</p>
+    <label for="seed">Seed (a whole number from {{ seed_min }} to {{ seed_max }})</label>
+    <input id="seed" name="seed" type="number" min="{{ seed_min }}" max="{{ seed_max }}" step="1" inputmode="numeric" list="seed-examples"
+      value="{{ seed }}" placeholder="{{ default_seed }}" aria-describedby="seed-default help-seed">
+    <datalist id="seed-examples">{% for s in seed_examples %}<option value="{{ s }}"></option>{% endfor %}</datalist>
+    <p class="chips"><span class="chip current" id="seed-default">Scenario's own seed: <strong data-seed-default>{{ default_seed }}</strong><span class="mark"> (used when the box is empty)</span></span></p>
+    <p class="hint" id="help-seed">The seed sets the simulated luck, so the same seed always gives the same result. Each scenario's own seed is in the scenario list above. Some to try: {{ seed_examples|join(", ") }}.</p>
   </div>
   <div class="choice">
-    <input type="checkbox" id="auto_approver" name="auto_approver" value="on" aria-describedby="help-auto">
+    <input type="checkbox" id="auto_approver" name="auto_approver" value="on" aria-describedby="help-auto" {% if auto_approver %}checked{% endif %}>
     <label for="auto_approver">A simulated person decides at approval steps</label>
   </div>
   <p class="hint" id="help-auto">Leave it unchecked to be the person yourself: the run stops at the approval step and waits for you.</p>

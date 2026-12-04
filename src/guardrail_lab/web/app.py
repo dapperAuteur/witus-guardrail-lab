@@ -6,7 +6,8 @@ and SQLite say. Numbers on screen come from results.Result, compare.totals and A
 template.
 
 Reading a result works without JavaScript. HTMX only refreshes the live timeline while a run is busy; with
-JavaScript off, a <noscript> refresh does the same job.
+JavaScript off, a <noscript> refresh does the same job. static/lab.js only adds live marks to the Run form
+(which preset value each knob uses, and when the settings turn custom); the server draws the same marks.
 """
 
 from __future__ import annotations
@@ -18,11 +19,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markdown_it import MarkdownIt
+from markupsafe import Markup
 
 from guardrail_lab import LABEL, SIMULATED, plural
 from guardrail_lab.compare import by_hand_jobs, by_hand_minutes, caught_list, compare, escaped_list, totals
@@ -40,13 +44,22 @@ from guardrail_lab.settings import (
     settings_for,
     title_for,
 )
-from guardrail_lab.spec import ai_steps, load_template, pack_of, template_names
+from guardrail_lab.spec import REPO_ROOT, ai_steps, load_template, pack_of, template_names
 from guardrail_lab.store import RunRow, Store
 from guardrail_lab.web.runner import Live, Runner
 
 HERE = Path(__file__).parent
 HTMX_FILE = "htmx-2.0.11.min.js"
 RUN_ID = re.compile(r"^r[0-9a-f]{6}$")
+ASSUMPTIONS_FILE = REPO_ROOT / "ASSUMPTIONS.md"
+
+# The seeds the web forms accept. The command line takes any whole number; the forms keep to a range a
+# person can pick from. Every scenario's own seed is inside it.
+SEED_MIN, SEED_MAX = 1, 999
+SEED_EXAMPLES = (1, 7, 42, 500, 999)
+
+# Markdown for the Assumptions page: CommonMark plus tables, with raw HTML in the file shown as text.
+MARKDOWN = MarkdownIt("commonmark", {"html": False}).enable("table")
 
 # What each knob turns off, in the README's words. Shown under each control on the Run page.
 KNOB_HELP = {
@@ -85,6 +98,10 @@ class Knob:
     choices: list[str]
     preset_values: dict[str, str]  # preset name -> that preset's value, shown so nothing is hidden
 
+    def used_by(self, choice: str) -> list[str]:
+        """The presets (their titles) that set this knob to `choice`."""
+        return [PRESET_TITLES[p] for p, v in self.preset_values.items() if v == choice]
+
 
 def knobs() -> list[Knob]:
     def value(settings: Settings, name: str) -> str:
@@ -107,6 +124,80 @@ def knobs() -> list[Knob]:
         )
         for name in order
     ]
+
+
+def parse_seed(raw: str) -> int | None:
+    """A form's seed: None when the box is empty, else a whole number in the forms' range."""
+    if not raw.strip():
+        return None
+    try:
+        seed = int(raw)
+    except ValueError:
+        seed = SEED_MIN - 1
+    if not SEED_MIN <= seed <= SEED_MAX:
+        raise ValueError(
+            f"The seed must be a whole number from {SEED_MIN} to {SEED_MAX}, not {raw.strip()!r}."
+        )
+    return seed
+
+
+@dataclass
+class Change:
+    """One knob the person set away from the chosen preset."""
+
+    name: str
+    title: str
+    picked: str
+    preset_value: str
+
+
+def changes_from(preset: str, picked: dict[str, str]) -> list[Change]:
+    """The knobs whose picked value differs from the preset's. "" means "use the preset"."""
+    return [
+        Change(k.name, k.title, picked[k.name], k.preset_values[preset])
+        for k in knobs()
+        if picked.get(k.name) and picked[k.name] != k.preset_values[preset]
+    ]
+
+
+def settings_status(preset: str, changes: list[Change]) -> str:
+    """The sentence above the knobs. static/lab.js writes the same sentence as the form changes."""
+    title = PRESET_TITLES[preset]
+    if not changes:
+        return f"Your settings: {title}, exactly as the preset sets them."
+    listed = ", ".join(f"{c.title} {c.picked} (the preset uses {c.preset_value})" for c in changes)
+    return (
+        f"Your settings: Custom. They start from {title} and change {plural(len(changes), 'knob')}: {listed}."
+    )
+
+
+def render_markdown(source: str) -> str:
+    """Markdown to HTML for the lab's own files. Tables get the striped style and a scroll box."""
+    body = str(MARKDOWN.render(source))
+    return body.replace("<table>", '<div class="scroll"><table class="striped">').replace(
+        "</table>", "</table></div>"
+    )
+
+
+def again_query(template: str, scenario: Scenario, seed: int, settings: Settings, auto: bool) -> str:
+    """The Run form's address, filled in with one run's settings, for "Run this scenario again"."""
+    knob_list = knobs()
+
+    def value(name: str) -> str:
+        raw = getattr(settings, name)
+        return ("on" if raw else "off") if isinstance(raw, bool) else str(raw.value)
+
+    def distance(p: str) -> tuple[int, bool]:
+        return sum(value(k.name) != k.preset_values[p] for k in knob_list), p != "governed"
+
+    preset = min(PRESETS, key=distance)
+    query: dict[str, str] = {"template": template, "scenario": scenario.id, "preset": preset}
+    query.update({k.name: value(k.name) for k in knob_list if value(k.name) != k.preset_values[preset]})
+    if seed != scenario.seed:
+        query["seed"] = str(seed)
+    if auto:
+        query["auto_approver"] = "on"
+    return "/run?" + urlencode(query)
 
 
 def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
@@ -162,15 +253,46 @@ def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
     # Run -------------------------------------------------------------------------------------------------
 
     @app.get("/run", response_class=HTMLResponse)
-    def run_form(request: Request, template: str = "", scenario: str = "") -> HTMLResponse:
+    def run_form(
+        request: Request,
+        template: str = "",
+        scenario: str = "",
+        preset: str = "governed",
+        seed: str = "",
+        auto_approver: str = "",
+    ) -> HTMLResponse:
+        # The form can open filled in (from "Run this scenario again", or a link). Values it does not know
+        # are dropped, so a bad link still gives a working form.
+        decks = _decks()
+        selected = f"{template}/{scenario}".lower()
+        preset = preset if preset in PRESETS else "governed"
+        knob_list = knobs()
+        picked = {
+            k.name: v if (v := request.query_params.get(k.name, "")) in k.choices else "" for k in knob_list
+        }
+        changes = changes_from(preset, picked)
+        try:
+            seed_value = parse_seed(seed)
+        except ValueError:
+            seed_value = None
         return page(
             request,
             "run_form.html",
             title="Run a scenario",
-            decks=_decks(),
-            selected=f"{template}/{scenario}".lower(),
-            knobs=knobs(),
+            decks=decks,
+            selected=selected,
+            knobs=knob_list,
             presets=PRESET_TITLES,
+            preset=preset,
+            picked=picked,
+            changed={c.name: c for c in changes},
+            settings_line=settings_status(preset, changes),
+            seed="" if seed_value is None else str(seed_value),
+            default_seed=_default_seed(decks, selected),
+            seed_min=SEED_MIN,
+            seed_max=SEED_MAX,
+            seed_examples=sorted({_default_seed(decks, selected), *SEED_EXAMPLES}),
+            auto_approver=bool(auto_approver),
         )
 
     @app.post("/runs")
@@ -205,7 +327,8 @@ def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
             settings = settings_for(
                 preset, autonomy=autonomy, model=model, scope=data_scope, switches=switches
             )
-            chosen_seed = scenario.seed if not seed.strip() else int(seed)
+            given = parse_seed(seed)
+            chosen_seed = scenario.seed if given is None else given
         except (KeyError, ValueError) as err:
             return problem(request, 400, str(err.args[0] if err.args else err))
         with opened() as store:
@@ -267,7 +390,8 @@ def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
     # Audit -----------------------------------------------------------------------------------------------
 
     @app.get("/runs/{run_id}/audit", response_class=HTMLResponse)
-    def audit(request: Request, run_id: str) -> HTMLResponse:
+    def audit(request: Request, run_id: str, view: str = "table") -> HTMLResponse:
+        view = "json" if view == "json" else "table"
         with opened() as store:
             run = find(store, run_id)
             if run is None:
@@ -282,7 +406,20 @@ def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
             audit_on=settings.audit,
             lines=[json.loads(line) for line in raw],
             raw=raw,
+            pretty=[json.dumps(json.loads(line), indent=2, ensure_ascii=False) for line in raw],
+            view=view,
         )
+
+    # Assumptions -----------------------------------------------------------------------------------------
+
+    @app.get("/assumptions", response_class=HTMLResponse)
+    def assumptions(request: Request) -> HTMLResponse:
+        # Read on every request, so the page always matches the file in the repo.
+        try:
+            source = ASSUMPTIONS_FILE.read_text(encoding="utf-8")
+        except OSError:
+            return problem(request, 404, "ASSUMPTIONS.md is missing from the lab's folder.")
+        return page(request, "assumptions.html", title="Assumptions", body=Markup(render_markdown(source)))
 
     # Compare ---------------------------------------------------------------------------------------------
 
@@ -296,6 +433,8 @@ def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
             selected=f"{template}/{scenario or '*'}".lower(),
             model="",
             seed="",
+            seed_min=SEED_MIN,
+            seed_max=SEED_MAX,
             table=None,
         )
 
@@ -311,7 +450,7 @@ def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
             load_template(template)
             decks = load_scenarios(template) if scenario_id == "*" else [load_scenario(template, scenario_id)]
             tier = Tier(model) if model else None
-            chosen_seed = int(seed) if seed.strip() else None
+            chosen_seed = parse_seed(seed)
         except (KeyError, ValueError) as err:
             return problem(request, 400, str(err.args[0] if err.args else err))
         with opened() as store:
@@ -336,6 +475,8 @@ def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
             selected=target.lower(),
             model=model,
             seed=seed,
+            seed_min=SEED_MIN,
+            seed_max=SEED_MAX,
             table=table,
         )
 
@@ -345,6 +486,12 @@ def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
 def _decks() -> list[tuple[str, str, list[Scenario]]]:
     """(pack, template, scenarios) for every template, for the pickers."""
     return [(pack_of(n), n, load_scenarios(n)) for n in template_names()]
+
+
+def _default_seed(decks: list[tuple[str, str, list[Scenario]]], selected: str) -> int:
+    """The selected scenario's own seed, or the first scenario's (the one a browser shows first)."""
+    scenarios = [(f"{template}/{s.id}".lower(), s) for _, template, deck in decks for s in deck]
+    return next((s.seed for key, s in scenarios if key == selected), scenarios[0][1].seed)
 
 
 def _run_view(store: Store, runner: Runner, run: RunRow) -> dict[str, Any]:
@@ -378,4 +525,5 @@ def _run_view(store: Store, runner: Runner, run: RunRow) -> dict[str, Any]:
         "waiting_at": run.detail.split(". Next:")[0] if phase == "waiting" else "",
         "has_crash": scenario.crash is not None,
         "crash_note": live.crash or ("in a scripted crash" if run.crash_fired else "mid-way"),
+        "again": again_query(run.template, scenario, run.seed, result.settings, run.auto_approver),
     }

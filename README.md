@@ -72,18 +72,23 @@ It changes no simulated number.
 | Page | Address | What it does |
 |---|---|---|
 | Home | `/` | Lists the templates by pack, with each template's tasks, its one AI step and its scenarios. |
-| Run | `/run` | Pick a template and scenario, a preset, any knob, a seed, and whether a simulated person decides. |
+| Run | `/run` | Pick a template and scenario, a preset, any knob, a seed (1 to 999; empty means the scenario's own seed), and whether a simulated person decides. Each knob lists the value both presets use and marks the one from your preset. A knob set away from it is marked "Custom", and a line above the knobs lists every change. |
 | Run page | `/runs/<run-id>` | The timeline as tasks finish, then the results. |
 | Approve | on the run page | When a run waits for a person, it shows what to review (the draft, the safety items, the containment requests or the answer and its sources, never the problem) with Approve and Reject buttons. They call the engine's approve and reject. |
 | Results | on the run page | Starts with "Simulated result." Outcome, what was caught, what escaped (each with its consequence card), effort (person-minutes, AI cost units and the by-hand baseline) and the record. |
 | Crash and resume | on the run page | A scenario with a scripted crash (F4, P4) stops mid-run. "Resume in a new process" starts `lab resume <run-id>` as a separate program and shows its output and exit code. That program knows only what SQLite saved. |
 | Compare | `/compare` | One scenario, or a template's whole deck, under both presets side by side, with the same table and lists as `lab compare`. |
-| Audit | `/runs/<run-id>/audit` | The run's audit log as a table and as raw JSON lines, or "No record" when audit was off. |
+| Audit | `/runs/<run-id>/audit` | The run's audit log as a table and as raw JSON lines, or "No record" when audit was off. `?view=json` shows each line as indented JSON instead of the table. |
+| Assumptions | `/assumptions` | ASSUMPTIONS.md, read from the repo each time the page opens, so it always matches the file. The notice at the bottom of every page links here. |
 
 How the pages are built: FastAPI, Jinja2 templates and HTMX 2.0.11. HTMX is a single file in
 `src/guardrail_lab/web/static/` with its license (Zero-Clause BSD) beside it. Nothing loads from the
 internet and there is no JavaScript build. HTMX only refreshes the timeline while a run is busy. With
-JavaScript off, the page refreshes itself until the run is done, and every result reads the same.
+JavaScript off, the page refreshes itself until the run is done, and every result reads the same. One small
+script of our own, `static/lab.js`, keeps the Run form's preset marks in step as you change it; without it,
+the server draws the marks for the preset the page opened with (`/run?preset=unsupervised`), and both
+presets' values are always listed. The Assumptions page uses markdown-it-py (pinned) to turn the markdown
+into HTML on this computer.
 
 The pages are made to be filmed at 1920 by 1080: 20 pixel base text, labels on every control, a visible
 focus ring, and light and dark colors that follow the system setting.

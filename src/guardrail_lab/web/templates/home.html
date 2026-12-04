@@ -15,7 +15,7 @@
     <h3 id="t-{{ t.name }}">{{ t.name }}</h3>
     <p>{{ t.tasks|length }} tasks: {{ t.tasks|join(", ") }}. The one AI step is <strong>{{ t.ai_step }}</strong>.</p>
     <p><a class="button" href="/compare?template={{ t.name }}">Compare every scenario</a></p>
-    <table>
+    <table class="striped">
       <caption>Scenarios for {{ t.name }}</caption>
       <thead>
         <tr><th scope="col">Scenario</th><th scope="col">Kind</th><th scope="col">What happens</th><th scope="col">Try it</th></tr>

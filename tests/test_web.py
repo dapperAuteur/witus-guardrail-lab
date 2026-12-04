@@ -7,6 +7,7 @@ Each test gets its own runs folder, so nothing touches runs/. The resume tests s
 from __future__ import annotations
 
 import html
+import json
 import os
 import re
 from collections.abc import Iterator
@@ -18,9 +19,10 @@ from fastapi.testclient import TestClient
 from guardrail_lab import LABEL, SIMULATED
 from guardrail_lab.cli import _parser, main
 from guardrail_lab.results import duplicates
+from guardrail_lab.settings import PRESET_TITLES
 from guardrail_lab.store import Store
 from guardrail_lab.web import create_app
-from guardrail_lab.web.app import HTMX_FILE
+from guardrail_lab.web.app import HTMX_FILE, SEED_MAX, SEED_MIN, knobs
 from guardrail_lab.web.runner import Runner
 
 RESULTS_PANEL = re.compile(
@@ -69,6 +71,7 @@ def assert_results_panel(page: str) -> None:
         "/compare",
         "/compare?template=x",
         "/runs/r000000",
+        "/assumptions",
     ],
 )
 def test_every_page_carries_the_label(client: TestClient, url: str) -> None:
@@ -77,6 +80,11 @@ def test_every_page_carries_the_label(client: TestClient, url: str) -> None:
     assert f'<p class="label">{LABEL}</p>' in response.text
     assert f'<script src="/static/{HTMX_FILE}" defer></script>' in response.text
     assert not re.search(r'(src|href)="(https?:)?//', response.text)  # no CDN, no remote file
+    assert '<a href="/assumptions">Assumptions</a>' in response.text  # in the header
+    disclaimer = re.search(r'<p class="disclaimer" role="note">(.*?)</p>', response.text)
+    assert disclaimer, "the simulated-results notice is on every page"
+    assert '<a href="/assumptions">ASSUMPTIONS.md</a>' in disclaimer.group(1)
+    assert "Every result in this lab is simulated." in text(disclaimer.group(1))
 
 
 def test_home_lists_templates_by_pack_with_scenarios(client: TestClient) -> None:
@@ -118,6 +126,85 @@ def test_run_form_has_a_label_for_every_control(client: TestClient) -> None:
     for control in ids:
         assert f'for="{control}"' in page, f"no label for {control}"
     assert 'value="proposal-response/P2" selected' in page
+
+
+def knob_field(page: str, name: str) -> str:
+    """The HTML of one knob's field on the Run form."""
+    match = re.search(
+        rf'<div class="field knob[^"]*" data-knob="{name}".*?</select>.*?</ul>.*?</p>', page, re.S
+    )
+    assert match, f"no field for knob {name}"
+    return match.group(0)
+
+
+def test_run_form_shows_both_presets_values_at_every_knob(client: TestClient) -> None:
+    page = client.get("/run").text
+    for k in knobs():
+        field = knob_field(page, k.name)
+        for preset, title in PRESET_TITLES.items():
+            assert f"{title}: <strong>{k.preset_values[preset]}</strong>" in field, (k.name, preset)
+        # Governed is the default, so its chip is the marked one, with words and not only color.
+        current = re.findall(r'<li class="chip current" data-preset="(\w+)">(.*?)</li>', field, re.S)
+        assert [p for p, _ in current] == ["governed"], k.name
+        assert "(your preset)" in text(current[0][1])
+        # The options say which preset uses each value.
+        assert f">{k.preset_values['governed']} (" in field
+    assert "Your settings: Governed workflow, exactly as the preset sets them." in text(page)
+
+
+def test_run_form_marks_the_preset_it_opens_with_and_custom_knobs(client: TestClient) -> None:
+    page = client.get(
+        "/run?template=proposal-response&scenario=P3&preset=unsupervised&audit=on&rules=off"
+    ).text
+    assert 'id="preset-unsupervised" name="preset" value="unsupervised"' in page
+    assert re.search(r'id="preset-unsupervised"[^>]*checked', page)
+    audit = knob_field(page, "audit")
+    assert '<li class="chip current" data-preset="unsupervised">' in audit
+    assert '<option value="on" selected>' in audit
+    assert "Custom: you picked on. Unsupervised agent uses off." in text(audit)
+    rules = knob_field(page, "rules")  # off is what the preset already says, so it is not a change
+    assert "Custom:" not in text(rules)
+    assert (
+        "Your settings: Custom. They start from Unsupervised agent and change 1 knob: "
+        "Audit log on (the preset uses off)."
+    ) in text(page)
+    assert 'class="status-box custom"' in page
+    assert client.get("/run?preset=nope&audit=maybe").status_code == 200  # unknown values are dropped
+
+
+def test_seed_field_has_its_range_and_the_scenarios_own_seed(client: TestClient) -> None:
+    page = client.get("/run?template=proposal-response&scenario=P2").text
+    seed_input = re.search(r'<input id="seed"[^>]*>', page, re.S)
+    assert seed_input
+    assert f'min="{SEED_MIN}"' in seed_input.group(0) and f'max="{SEED_MAX}"' in seed_input.group(0)
+    assert 'placeholder="102"' in seed_input.group(0)  # P2's own seed
+    shown = text(page)
+    assert f"Seed (a whole number from {SEED_MIN} to {SEED_MAX})" in shown
+    assert "Scenario's own seed: 102 (used when the box is empty)" in shown
+    assert "the same seed always gives the same result" in shown
+    assert (
+        "proposal-response: P2 Thin request (seed 102)" in shown
+    )  # every scenario's seed, without JavaScript
+    assert '<datalist id="seed-examples">' in page and '<option value="102">' in page
+    assert f"{SEED_MIN} to {SEED_MAX}" in text(client.get("/compare").text)
+
+
+def test_a_seed_outside_the_range_is_a_plain_error(client: TestClient) -> None:
+    for bad in ("0", "1000", "abc"):
+        response = client.post("/runs", data={"target": "proposal-response/P1", "seed": bad})
+        assert response.status_code == 400
+        assert f"The seed must be a whole number from {SEED_MIN} to {SEED_MAX}" in text(response.text)
+    assert client.post("/compare", data={"target": "proposal-response/*", "seed": "1000"}).status_code == 400
+
+
+def test_run_again_keeps_the_runs_settings(client: TestClient) -> None:
+    run_id = start(client, "proposal-response/P3", preset="unsupervised", audit="on", seed="7")
+    again = re.search(r'<a href="([^"]+)">Run this scenario again</a>', client.get(f"/runs/{run_id}").text)
+    assert again
+    link = html.unescape(again.group(1))
+    assert link == "/run?template=proposal-response&scenario=P3&preset=unsupervised&audit=on&seed=7"
+    form = client.get(link).text
+    assert "Audit log on (the preset uses off)" in text(form) and 'value="7"' in form
 
 
 def test_unknown_things_are_plain_errors(client: TestClient) -> None:
@@ -173,6 +260,56 @@ def test_audit_page_shows_every_line(client: TestClient, tmp_path: Path) -> None
     assert f"{len(lines)} lines, one per finished task" in text(page)
     for line in lines:
         assert html.escape(line, quote=True) in page or line in html.unescape(page)
+
+
+def test_audit_page_shows_pretty_json(client: TestClient, tmp_path: Path) -> None:
+    run_id = start(client, "facility-inspection/F1", auto_approver="on")
+    store = Store(tmp_path / "lab.sqlite")
+    lines = store.audit_lines(run_id)
+    store.close()
+    table = client.get(f"/runs/{run_id}/audit").text
+    assert f'href="/runs/{run_id}/audit?view=json"' in table
+    assert 'aria-current="page">Table (shown)</a>' in table
+    page = client.get(f"/runs/{run_id}/audit?view=json").text
+    assert_results_panel(page)
+    assert 'aria-current="page">Pretty JSON (shown)</a>' in page
+    shown = re.findall(r'<pre class="json">(.*?)</pre>', page, re.S)
+    assert [json.loads(html.unescape(block)) for block in shown] == [json.loads(line) for line in lines]
+    assert all("\n  " in html.unescape(block) for block in shown)  # indented, one key per line
+    assert "<table" not in page.split('<section class="panel results"')[1]
+    assert client.get(f"/runs/{run_id}/audit?view=other").text == table  # anything else is the table
+
+
+def test_assumptions_page_renders_the_file(client: TestClient) -> None:
+    response = client.get("/assumptions")
+    assert response.status_code == 200
+    page = response.text
+    source = (Path(__file__).parent.parent / "ASSUMPTIONS.md").read_text(encoding="utf-8")
+    title = source.splitlines()[0].removeprefix("# ")
+    assert f"<h1>{html.escape(title, quote=False)}</h1>" in page
+    for heading in re.findall(r"^## (.+)$", source, re.M):
+        assert f"<h2>{heading}</h2>" in page
+    tables = re.findall(r'<table class="striped">', page)
+    assert len(tables) == len(re.findall(r"^\|(?:-+\|)+$", source, re.M))  # every markdown table, striped
+    assert "<td>85% (seeded)</td>" in page
+    assert f'<p class="label">{LABEL}</p>' in page
+
+
+def test_every_table_is_striped(client: TestClient) -> None:
+    run_id = start(client, "proposal-response/P1", auto_approver="on")
+    pages = [
+        client.get("/").text,
+        client.get(f"/runs/{run_id}").text,
+        client.get(f"/runs/{run_id}/audit").text,
+        client.post("/compare", data={"target": "proposal-response/P1"}).text,
+        client.get("/assumptions").text,
+    ]
+    for page in pages:
+        tables = re.findall(r"<table[^>]*>", page)
+        assert tables
+        assert all("striped" in t for t in tables), tables
+    compare_page = pages[3]
+    assert 'class="group-start band"' in compare_page  # the second half of the compare table is tinted
 
 
 def test_the_live_fragment_polls_only_while_busy(tmp_path: Path) -> None:
