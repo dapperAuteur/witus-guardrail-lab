@@ -146,3 +146,7 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 ```
+
+## Roadmap
+
+What is live, what is next (security triage and restricted research templates), and later ideas: [docs/roadmap.md](docs/roadmap.md).
