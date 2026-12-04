@@ -24,6 +24,7 @@ from pathlib import Path
 
 from guardrail_lab.engine import Engine, Event, SimulatedCrash
 from guardrail_lab.store import Store
+from guardrail_lab.web.evidence import Evidence, build_evidence
 
 
 @dataclass
@@ -43,6 +44,7 @@ class Live:
     events: list[tuple[int, Event]] = field(default_factory=list)  # (start number, event)
     notes: list[str] = field(default_factory=list)
     review: str | None = None  # what the person reviews at a waiting approval step
+    evidence: Evidence | None = None  # cited sources and the text the AI step read, from the run state
     crash: str | None = None  # where the scripted crash stopped the run
     error: str | None = None  # a lab error (not a simulated outcome)
     children: list[Child] = field(default_factory=list)
@@ -67,6 +69,7 @@ class Runner:
                 events=list(live.events),
                 notes=list(live.notes),
                 review=live.review,
+                evidence=live.evidence,
                 crash=live.crash,
                 error=live.error,
                 children=[Child(c.command, c.pid, list(c.lines), c.returncode) for c in live.children],
@@ -107,6 +110,7 @@ class Runner:
 
     def _drive(self, run_id: str, decision: str | None) -> None:
         store = Store(self.db_path)  # SQLite connections stay in the thread that made them
+        made: list[Engine] = []  # the engine, once built, so the finally block can read its state
         try:
             engine = Engine(
                 store,
@@ -115,6 +119,7 @@ class Runner:
                 on_note=lambda note: self._note(run_id, note),
                 person="person (you, in the browser)",
             )
+            made.append(engine)
             engine.go(decision)
             review = engine.state.get("reviewText")
             with self._lock:
@@ -128,6 +133,8 @@ class Runner:
         finally:
             store.close()
             with self._lock:
+                if made and made[0].state:  # a crash still leaves what the steps so far read
+                    self._live[run_id].evidence = build_evidence(made[0].state)
                 self._live[run_id].busy = False
 
     def _child(self, run_id: str, decision: str | None) -> None:

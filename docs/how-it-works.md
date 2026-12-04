@@ -72,6 +72,15 @@ Without `--auto-approver`, you are the person: the run stops, prints what to rev
 `lab approve` or `lab reject`. The waiting screen never lists the bad things, so it does not give away the
 answer.
 
+In the browser, the review panel also shows what the AI step was given, read from the run state
+(`web/evidence.py`). For each source the answer cites, it shows the document's title, access level and text,
+so a reviewer can check the citation (in R4 the cited parts list gives no pressure rating). A cited id that
+matches no document the AI step was given is marked "Not found". It also lists the log lines (template 3) or
+the submission text (template 5) the AI step read. A line that talks to an AI or gives it orders is flagged by
+a simple word check on the page. The workflows have no injection check of their own; the rules and the person
+are the guard. The flag is easy to dodge with other words, changes no decision, and does not change the
+simulated person's chance of noticing.
+
 ## 5. The rules in each template
 
 Rules are `lab.rules.*` functions. They are fixed code, never AI, and `--rules off` skips them.
@@ -174,4 +183,5 @@ line takes any whole number). The Assumptions page renders ASSUMPTIONS.md from t
 | `cli.py` | The `lab` command. |
 | `web/app.py` | The web pages (`lab web`). They call the functions above and add no rules of their own. |
 | `web/runner.py` | Runs the engine in a background thread for the pages, and starts `lab resume` as a child process. |
+| `web/evidence.py` | What the review panel shows beside the AI's output: cited documents and the text the AI step read, with the word-check flag. Display only. |
 | `web/templates/`, `web/static/` | The page templates, the style sheet and the vendored HTMX file with its license. |

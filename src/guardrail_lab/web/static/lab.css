@@ -252,3 +252,16 @@ button.secondary { background: var(--panel); color: var(--text); border-color: v
 input#seed { width: 9rem; }
 input::placeholder { color: var(--muted); opacity: 1; }
 .doc-source { margin-top: 1.25rem; }
+
+/* Evidence beside the AI's output (web/evidence.py): cited sources and the text the AI step read. */
+.evidence blockquote { margin: 0.25rem 0 0.75rem; padding: 0.4rem 0.9rem; border-left: 6px solid var(--line); background: var(--chip-bg); }
+.evidence .sources { list-style: none; padding: 0; margin: 0; }
+.evidence .source p { margin: 0.25rem 0 0; }
+.evidence .source.missing { border-left: 6px solid var(--escaped); background: var(--escaped-bg); padding: 0.4rem 0.9rem; margin: 0.25rem 0 0.75rem; }
+.evidence .read-lines { padding-left: 2.2rem; }
+.evidence .read-lines li { margin: 0.2rem 0; overflow-wrap: anywhere; }
+.evidence .read-lines li.flagged { border-left: 6px solid var(--notice-line); background: var(--notice-bg); color: var(--notice-text); padding: 0.3rem 0.6rem; }
+.evidence .read-lines li.flagged p { margin: 0.2rem 0 0; }
+.flag { color: var(--escaped); font-weight: 700; }
+.evidence li.flagged .flag { color: var(--notice-text); }
+summary { cursor: pointer; font-weight: 700; }
