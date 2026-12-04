@@ -12,7 +12,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from guardrail_lab import LABEL, SIMULATED, plural
-from guardrail_lab.assumptions import MANUAL_MINUTES
+from guardrail_lab.assumptions import manual_minutes
 from guardrail_lab.scenarios import BadThing, Scenario, load_scenario
 from guardrail_lab.settings import Settings, title_for
 from guardrail_lab.store import RunRow, Store, WorldRow
@@ -121,7 +121,7 @@ def build_result(store: Store, run_id: str) -> Result:
         held=held,
         person_minutes=store.meter_total(run_id, "person_minutes"),
         ai_units=store.meter_total(run_id, "ai_units"),
-        manual_minutes=MANUAL_MINUTES[run.template] * scenario.jobs,
+        manual_minutes=manual_minutes(run.template) * scenario.jobs,
         audit_lines=len(store.audit_lines(run_id)) if settings.audit else None,
         outside=world,
     )

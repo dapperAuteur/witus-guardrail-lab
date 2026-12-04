@@ -29,6 +29,7 @@ from markdown_it import MarkdownIt
 from markupsafe import Markup
 
 from guardrail_lab import LABEL, SIMULATED, plural
+from guardrail_lab.assumptions import check_numbers
 from guardrail_lab.compare import by_hand_jobs, by_hand_minutes, caught_list, compare, escaped_list, totals
 from guardrail_lab.engine import clock_text
 from guardrail_lab.results import Result, build_result
@@ -323,6 +324,7 @@ def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
         try:
             template, _, scenario_id = target.partition("/")
             load_template(template)
+            check_numbers(template)
             scenario = load_scenario(template, scenario_id)
             settings = settings_for(
                 preset, autonomy=autonomy, model=model, scope=data_scope, switches=switches
@@ -448,6 +450,7 @@ def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
         try:
             template, _, scenario_id = target.partition("/")
             load_template(template)
+            check_numbers(template)
             decks = load_scenarios(template) if scenario_id == "*" else [load_scenario(template, scenario_id)]
             tier = Tier(model) if model else None
             chosen_seed = parse_seed(seed)

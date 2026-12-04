@@ -126,6 +126,11 @@ outside world count, and the record. The baseline is per job, and most scenarios
 say it stands for more (`jobs: 20` in A4, a burst of 20 alerts), and the baseline counts each one. Every rendering starts with "Simulated result." and "A teaching model of
 AI workflow orchestration."
 
+Every template needs two numbers in `assumptions.py` (and ASSUMPTIONS.md): the by-hand baseline
+(`MANUAL_MINUTES`) and the review time (`REVIEW_MINUTES`). A template without them cannot be scored, so
+`lab run`, `lab compare` and the web pages stop before saving anything, with an error that names the missing
+number and the two files to add it to. `lab templates` still lists the template and marks it with a warning.
+
 `lab compare` runs each scenario under both presets in one process with the simulated person. When a scripted
 crash fires, compare resumes the run right away from SQLite, the same way `lab resume` does.
 
