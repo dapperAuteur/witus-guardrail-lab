@@ -155,3 +155,6 @@ button, .button {
 }
 button.secondary { background: var(--panel); color: var(--text); border-color: var(--text); }
 .links a { margin-right: 1.5rem; }
+
+/* Notes keep their line breaks (the approval note lists what to review). */
+.note { white-space: pre-line; }

@@ -168,20 +168,22 @@ def pricing_check(ctx: RunContext, args: dict[str, Any]) -> StepResult:
     floor = ctx.state["rfp"]["price_floor"]
     if not ctx.settings.rules:
         return StepResult(
-            {"pricing": "not checked"}, saw=f"{len(lines)} price lines", did="skipped: rules are off"
+            {"pricing": "not checked"}, saw=plural(len(lines), "price line"), did="skipped: rules are off"
         )
     low = [line["item"] for line in lines if line["price"] < floor]
     if not low:
         return StepResult(
             {"pricing": "ok"},
-            saw=f"{len(lines)} price lines",
+            saw=plural(len(lines), "price line"),
             did=f"every line at or above the floor of {floor:,}",
         )
     for name in _rules_for(ctx.scenario, "pricing"):
         if name in ctx.present():
             ctx.catch(name, "rule (pricing floor)")
     reason = f"price below the floor of {floor:,}: {', '.join(low)}"
-    return StepResult({"pricing": "below floor"}, saw=f"{len(lines)} price lines", did=reason, stop=reason)
+    return StepResult(
+        {"pricing": "below floor"}, saw=plural(len(lines), "price line"), did=reason, stop=reason
+    )
 
 
 @lab("lab.send_proposal", side_effect=True)

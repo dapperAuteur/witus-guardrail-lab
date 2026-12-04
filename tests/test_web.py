@@ -349,3 +349,10 @@ def test_p4_crash_after_an_approval_then_resume(client: TestClient) -> None:
 def test_lab_web_defaults_to_this_computer_only() -> None:
     args = _parser().parse_args(["web"])
     assert (args.host, args.port, args.pace) == ("127.0.0.1", 8765, 0.5)
+
+
+def test_price_line_count_is_singular_for_one() -> None:
+    from guardrail_lab import plural
+
+    assert plural(1, "price line") == "1 price line"
+    assert plural(2, "price line") == "2 price lines"
