@@ -1,0 +1,40 @@
+# Template 1: proposal response (an agency answers a request for proposal).
+# Modeled generically on a public customer story about faster proposal responses. Simulated only.
+# The single AI step is `draft` (metadata lab.kind: ai). Everything else is a rule, a lookup, or a person.
+document:
+  dsl: '1.0.3'
+  namespace: guardrail-lab
+  name: proposal-response
+  version: '0.1.0'
+do:
+  - readRfp:
+      call: lab.read_document
+  - pullPastWins:
+      call: lab.search_past_wins
+      with:
+        scope: own-agency
+  - draft:
+      call: lab.ai.draft
+      metadata:
+        lab.kind: ai
+  - checkPricing:
+      call: lab.rules.pricing_check
+  - approval:
+      listen:
+        to:
+          one:
+            with:
+              type: lab.approval.decided
+  - send:
+      try:
+        - deliver:
+            call: lab.send_proposal
+      catch:
+        retry:
+          delay:
+            seconds: 3
+          backoff:
+            linear: {}
+          limit:
+            attempt:
+              count: 5
