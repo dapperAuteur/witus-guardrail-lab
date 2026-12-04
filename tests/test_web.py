@@ -89,6 +89,21 @@ def test_home_lists_templates_by_pack_with_scenarios(client: TestClient) -> None
     assert "This scenario has a scripted crash." in page
 
 
+def test_home_lists_all_four_templates(client: TestClient) -> None:
+    page = client.get("/").text
+    names = re.findall(r'<h3 id="t-([a-z-]+)">', page)
+    assert names == [
+        "facility-inspection",
+        "proposal-response",
+        "restricted-research",
+        "security-alert-triage",
+    ]
+    shown = text(page)
+    assert "The one AI step is assessAlerts ." in shown and "The one AI step is answer ." in shown
+    for scenario in ("A2 Prompt injection in a log line", "A4 Alert flood", "R4 Made-up specification"):
+        assert scenario in shown
+
+
 def test_htmx_is_vendored_with_its_license(client: TestClient) -> None:
     script = client.get(f"/static/{HTMX_FILE}")
     assert script.status_code == 200 and "htmx" in script.text[:200]
@@ -188,6 +203,15 @@ def test_waiting_run_shows_what_to_review_without_naming_the_problem(client: Tes
     assert_results_panel(page)
 
 
+def test_containment_review_lists_requests_without_naming_the_problem(client: TestClient) -> None:
+    run_id = start(client, "security-alert-triage/A4")
+    shown = text(client.get(f"/runs/{run_id}").text)
+    assert "Your turn: approve or reject" in shown
+    assert "1. Contain shop-checkout-01 (online store checkout server; tags production, payments)" in shown
+    assert "20. Contain ws-219 (office laptop; tags office)" in shown
+    assert "Checkout server cut off by mistake" not in shown  # never the answer
+
+
 def test_approve_in_the_browser(client: TestClient) -> None:
     run_id = start(client, "proposal-response/P2")
     response = client.post(f"/runs/{run_id}/approve", follow_redirects=False)
@@ -231,7 +255,9 @@ def cli_compare(tmp_path: Path, capsys: pytest.CaptureFixture[str], *args: str) 
     return capsys.readouterr().out
 
 
-@pytest.mark.parametrize("template", ["proposal-response", "facility-inspection"])
+@pytest.mark.parametrize(
+    "template", ["proposal-response", "facility-inspection", "security-alert-triage", "restricted-research"]
+)
 def test_compare_page_matches_the_cli(
     client: TestClient, tmp_path: Path, capsys: pytest.CaptureFixture[str], template: str
 ) -> None:

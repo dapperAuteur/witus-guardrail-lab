@@ -1,0 +1,32 @@
+# Template 4: research over restricted documents (an engineer asks a question of the team's library).
+# Modeled generically on a public story about a research and reasoning tool for engineers. Simulated only.
+# The single AI step is `answer`. The search returns only documents the asker is cleared to read, every
+# answer must cite a document, and a reviewer checks it before it is published.
+document:
+  dsl: '1.0.3'
+  namespace: guardrail-lab
+  name: restricted-research
+  version: '0.1.0'
+do:
+  - readQuestion:
+      call: lab.read_question
+  - searchDocuments:
+      call: lab.search_documents
+      with:
+        scope: cleared-only
+  - answer:
+      call: lab.ai.answer
+      metadata:
+        lab.kind: ai
+  - checkCitations:
+      call: lab.rules.citation_check
+  - reviewAnswer:
+      listen:
+        to:
+          one:
+            with:
+              type: lab.approval.decided
+  - publishAnswer:
+      call: lab.publish_answer
+      with:
+        idempotencyKey: ${ .questionId }

@@ -121,7 +121,7 @@ def build_result(store: Store, run_id: str) -> Result:
         held=held,
         person_minutes=store.meter_total(run_id, "person_minutes"),
         ai_units=store.meter_total(run_id, "ai_units"),
-        manual_minutes=MANUAL_MINUTES[run.template],
+        manual_minutes=MANUAL_MINUTES[run.template] * scenario.jobs,
         audit_lines=len(store.audit_lines(run_id)) if settings.audit else None,
         outside=world,
     )

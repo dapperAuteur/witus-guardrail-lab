@@ -303,7 +303,8 @@ class Engine:
             )
             return self.index + 1
         if self.run.auto_approver:
-            noticed = simulated_review(self.run.seed, name, self._present())
+            places = self.state.get("reviewPositions") or {}  # where each bad item sits in a long list
+            noticed = simulated_review(self.run.seed, name, self._present(), places)
             decision, by = ("reject" if noticed else "approve"), "person (simulated)"
         elif self.decision:
             decision, by = self.decision, self.person

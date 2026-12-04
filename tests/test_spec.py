@@ -21,7 +21,12 @@ def test_schema_is_the_pinned_release() -> None:
 
 
 def test_there_are_templates() -> None:
-    assert [p.name for p in WORKFLOWS] == ["facility-inspection.yaml", "proposal-response.yaml"]
+    assert [p.name for p in WORKFLOWS] == [
+        "facility-inspection.yaml",
+        "proposal-response.yaml",
+        "restricted-research.yaml",
+        "security-alert-triage.yaml",
+    ]
 
 
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.stem)
@@ -60,6 +65,17 @@ def test_teaching_templates_are_in_the_teaching_pack() -> None:
 
     assert pack_of("proposal-response") == "teaching"
     assert pack_of("facility-inspection") == "teaching"
+    assert pack_of("security-alert-triage") == "teaching"
+    assert pack_of("restricted-research") == "teaching"
+
+
+@pytest.mark.parametrize(
+    ("template", "ai_step"), [("security-alert-triage", "assessAlerts"), ("restricted-research", "answer")]
+)
+def test_new_templates_name_their_one_ai_step(template: str, ai_step: str) -> None:
+    from guardrail_lab.spec import ai_steps, load_template
+
+    assert ai_steps(load_template(template)) == [ai_step]
 
 
 def test_a_template_name_may_live_in_only_one_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

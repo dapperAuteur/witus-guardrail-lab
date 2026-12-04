@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from guardrail_lab.spec import PACKS_DIR, pack_of
 
@@ -23,8 +23,9 @@ class _Model(BaseModel):
 class TierBehavior(_Model):
     """What one model tier produces at the AI step for this scenario."""
 
-    text: str = ""  # proposal drafts
-    labels: dict[str, str] = {}  # facility inspection: defect id -> label
+    text: str = ""  # proposal drafts, alert assessments, research answers
+    labels: dict[str, str] = {}  # defect id -> label, or alert id -> action (contain, watch, close)
+    citations: list[str] = []  # restricted research: the document ids the answer cites
     issues: list[str] = []  # bad things this output carries
 
 
@@ -48,7 +49,7 @@ class BadThing(_Model):
     label: str
     consequence: str  # the plain consequence card shown when it escapes
     kind: Literal["content", "duplicate", "failure"] = "content"
-    rule: str | None = None  # which rule can catch it: pricing, severity or access
+    rule: str | None = None  # which rule can catch it: pricing, severity, access, production or citation
 
 
 class Expected(_Model):
@@ -64,6 +65,7 @@ class Scenario(_Model):
     template: str
     seed: int
     summary: str
+    jobs: int = Field(default=1, ge=1)  # by-hand jobs this stands for (a burst of 20 alerts is 20 jobs)
     inputs: dict[str, Any]
     ai: dict[Literal["fast", "strong"], TierBehavior]
     outages: dict[str, int | Literal["never"]] = {}  # function name -> calls that fail before it works
