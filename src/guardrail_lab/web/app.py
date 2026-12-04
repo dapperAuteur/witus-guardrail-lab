@@ -373,5 +373,5 @@ def _run_view(store: Store, runner: Runner, run: RunRow) -> dict[str, Any]:
         "review": review,
         "waiting_at": run.detail.split(". Next:")[0] if phase == "waiting" else "",
         "has_crash": scenario.crash is not None,
-        "crash_note": live.crash or ("a scripted crash" if run.crash_fired else "the run stopped mid-way"),
+        "crash_note": live.crash or ("in a scripted crash" if run.crash_fired else "mid-way"),
     }

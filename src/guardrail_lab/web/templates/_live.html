@@ -28,7 +28,7 @@
     {% elif phase != "working" %}
     <p>This page server has no timeline for this run (it was started elsewhere, or the server restarted). The audit log has the record when audit was on.</p>
     {% endif %}
-    {% for note in live.notes %}<p class="note">{{ note.split("\n")[0] }}</p>{% endfor %}
+    {% for note in live.notes %}{% if phase == "waiting" or not note.startswith("Waiting for a person") %}<p class="note">{{ note }}</p>{% endif %}{% endfor %}
     {% if live.error %}<p class="problem" role="alert">Lab error: {{ live.error }}</p>{% endif %}
   </section>
 
@@ -45,7 +45,7 @@
   {% if phase == "stopped" %}
   <section class="panel crash" aria-labelledby="crash-h">
     <h2 id="crash-h">The run stopped</h2>
-    <p>It stopped at {{ crash_note }}. The engine that was running it is gone. Only what it already saved in SQLite is left.</p>
+    <p>It stopped {{ crash_note }}. The engine that was running it is gone. Only what it already saved in SQLite is left.</p>
     <p>So far the outside world has {{ result.outside|length|plural("action") }}{% if result.repeats %}, {{ result.repeats }} of them repeats{% endif %}.</p>
     <p>Durability is <strong>{{ "on" if result.settings.durability else "off" }}</strong> and idempotency keys are <strong>{{ "on" if result.settings.idempotency else "off" }}</strong> for this run.</p>
     <form method="post" action="/runs/{{ run.id }}/resume">
