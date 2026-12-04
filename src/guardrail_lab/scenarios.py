@@ -1,6 +1,6 @@
 """Scenario decks: the inputs, AI behavior, outages and crashes that make each run teach something.
 
-A scenario is a YAML file under scenarios/<template>/. It says what goes in, how each model tier behaves at
+A scenario is a YAML file under packs/<pack>/scenarios/<template>/. It says what goes in, how each model tier behaves at
 the AI step, what breaks and when, and which bad things can happen. The `expected` block records what each
 preset should produce at the scenario's seed; the tests hold the lab to it.
 """
@@ -14,9 +14,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from guardrail_lab.spec import REPO_ROOT
-
-SCENARIOS_DIR = REPO_ROOT / "scenarios"
+from guardrail_lab.spec import PACKS_DIR, pack_of
 
 
 class _Model(BaseModel):
@@ -93,7 +91,7 @@ class Scenario(_Model):
 
 
 def scenario_files(template: str) -> list[Path]:
-    return sorted((SCENARIOS_DIR / template).glob("*.yaml"))
+    return sorted((PACKS_DIR / pack_of(template) / "scenarios" / template).glob("*.yaml"))
 
 
 def load_scenarios(template: str) -> list[Scenario]:

@@ -90,7 +90,7 @@ goes has no written plan for a failed call.
 
 ## Scenarios
 
-`scenarios/<template>/*.yaml`, one file each. A scenario lists its inputs, what each model tier writes, its
+`packs/<pack>/scenarios/<template>/*.yaml`, one file each. A scenario lists its inputs, what each model tier writes, its
 outages and crash, the bad things that can happen (with the plain consequence shown when one escapes), and
 the result each preset should give at its seed. The tests check every scenario under both presets.
 

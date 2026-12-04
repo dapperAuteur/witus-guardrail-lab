@@ -17,7 +17,7 @@ from guardrail_lab.engine import CRASH_EXIT_CODE, Engine, Event, clock_text
 from guardrail_lab.results import build_result, render
 from guardrail_lab.scenarios import load_scenario, load_scenarios
 from guardrail_lab.settings import PRESETS, Autonomy, Scope, Settings, Tier, title_for
-from guardrail_lab.spec import REPO_ROOT, ai_steps, load_template, template_names
+from guardrail_lab.spec import REPO_ROOT, ai_steps, load_template, pack_of, template_names
 from guardrail_lab.store import Store
 
 FAILED_EXIT_CODE = 3
@@ -107,7 +107,9 @@ def cmd_templates(args: argparse.Namespace, store: Store) -> int:
     for name in template_names():
         doc = load_template(name)
         tasks = [n for t in doc["do"] for n in t]
-        print(f"{name}: {len(tasks)} tasks ({', '.join(tasks)}); AI step: {ai_steps(doc)[0]}")
+        print(
+            f"[{pack_of(name)}] {name}: {len(tasks)} tasks ({', '.join(tasks)}); AI step: {ai_steps(doc)[0]}"
+        )
     return 0
 
 
