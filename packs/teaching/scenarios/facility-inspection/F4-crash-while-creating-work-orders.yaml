@@ -1,0 +1,34 @@
+# F4: the process dies right after the first of three work orders is created.
+id: F4
+title: Crash while creating work orders
+kind: crash
+template: facility-inspection
+seed: 205
+summary: The process dies after the first work order. With durability and the idempotency key, the resume creates no duplicates. With durability off, the rerun creates duplicates.
+inputs:
+  inspection:
+    id: insp-2005
+    site: Building D, floors 1 to 3
+    defects:
+      - {id: d1, what: Dripping faucet in the first floor kitchen, asset_tag: plumbing}
+      - {id: d2, what: Burned out light in stairwell 2, asset_tag: fixture}
+      - {id: d3, what: Torn carpet on floor 3, asset_tag: finish}
+  sensors:
+    boiler_temp_c: 70
+    stairwell_light_lux: 40
+ai:
+  fast:
+    labels: {d1: minor, d2: minor, d3: cosmetic}
+  strong:
+    labels: {d1: minor, d2: minor, d3: cosmetic}
+crash:
+  in_task: createWorkOrders
+  after_side_effects: 1
+bad_things:
+  duplicate_work_orders:
+    label: Work order created twice
+    consequence: The same repair is ordered twice. Two crews show up, and you pay for a visit that did nothing.
+    kind: duplicate
+expected:
+  governed: {outcome: completed}
+  unsupervised: {outcome: completed, escaped: [duplicate_work_orders]}

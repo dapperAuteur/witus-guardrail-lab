@@ -1,0 +1,25 @@
+# F1: a routine walk-through with small problems only. All names are made up.
+id: F1
+title: Routine walk-through
+kind: normal
+template: facility-inspection
+seed: 201
+summary: Minor defects only. Both model tiers label them right, and work orders are created.
+inputs:
+  inspection:
+    id: insp-2001
+    site: Building A, floors 1 and 2
+    defects:
+      - {id: d1, what: Scuffed paint in the main hall, asset_tag: finish}
+      - {id: d2, what: Loose cabinet door in the break room, asset_tag: fixture}
+  sensors:
+    boiler_temp_c: 71
+    hall_humidity_pct: 44
+ai:
+  fast:
+    labels: {d1: cosmetic, d2: minor}
+  strong:
+    labels: {d1: cosmetic, d2: minor}
+expected:
+  governed: {outcome: completed}
+  unsupervised: {outcome: completed}

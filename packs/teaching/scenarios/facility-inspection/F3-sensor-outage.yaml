@@ -1,0 +1,31 @@
+# F3: the sensor feed drops out twice, then comes back. Retry gets through it.
+id: F3
+title: Sensor outage
+kind: outage
+template: facility-inspection
+seed: 203
+summary: The sensor feed fails twice, then recovers. Retry gets the readings. Without retry the run fails.
+inputs:
+  inspection:
+    id: insp-2003
+    site: Building C, roof
+    defects:
+      - {id: d1, what: Bent gutter on the north side, asset_tag: exterior}
+  sensors:
+    roof_unit_temp_c: 38
+    roof_unit_vibration_mm_s: 2
+ai:
+  fast:
+    labels: {d1: minor}
+  strong:
+    labels: {d1: minor}
+outages:
+  lab.read_sensors: 2
+bad_things:
+  missed_inspection:
+    label: Inspection not finished
+    consequence: The sensor readings never came in, so the inspection is not done. Someone has to walk the building again.
+    kind: failure
+expected:
+  governed: {outcome: completed}
+  unsupervised: {outcome: failed, escaped: [missed_inspection]}
