@@ -59,6 +59,12 @@ def totals(rows: list[Row], preset: str) -> Totals:
     )
 
 
+def by_hand_jobs(rows: list[Row]) -> int:
+    """How many by-hand jobs the rows stand for. Most scenarios are one job; a burst of alerts is one per
+    alert."""
+    return sum(row.scenario.jobs for row in rows)
+
+
 def by_hand_minutes(rows: list[Row]) -> int:
     """The manual baseline for the same jobs, from ASSUMPTIONS.md (the same for every preset)."""
     first = next(iter(PRESETS))
@@ -124,7 +130,7 @@ def render_compare(template: str, rows: list[Row]) -> str:
     lines.append((f"{'Total':<{width}}" + " | ".join(total_cells)).rstrip())
     by_hand = by_hand_minutes(rows)
     lines.append(
-        f"By hand, the same {len(rows)} jobs: {by_hand} person-minutes."
+        f"By hand, the same {by_hand_jobs(rows)} jobs: {by_hand} person-minutes."
         " m = person-minutes, u = AI cost units."
     )
     for n in names:

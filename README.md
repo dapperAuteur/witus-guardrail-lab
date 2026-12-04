@@ -21,13 +21,26 @@ The engine reads only the part of the spec the templates use: `call` (with `with
 `catch.retry`, `switch` with `when` and `then`, and `listen` for one approval event. Anything else stops with
 a clear error before the run starts. [docs/how-it-works.md](docs/how-it-works.md) has the details.
 
+## The templates
+
+Four templates in the teaching pack, each modeled loosely on a public story and rewritten with made-up names.
+Each has exactly one AI step.
+
+| Template | Steps | Scenarios |
+|---|---|---|
+| `proposal-response` | read the request, search past wins (own agency only), AI draft, pricing rule, approval, send | P1 to P4: clean request, thin request, wide data scope, delivery outage |
+| `facility-inspection` | photos, sensor readings (with retry), AI labels defects, severity rule, safety sign-off, work orders | F1 to F4, plus F3-hard: routine walk-through, hidden safety issue, sensor outage, crash while creating work orders |
+| `security-alert-triage` | collect alerts, look up hosts, read logs (alert hosts only), AI assessment, containment rule, approval for any containment, contain, open a ticket | A1 to A4: normal alert, prompt injection in a log line, production server auto-containment, alert flood |
+| `restricted-research` | read the question, search documents the asker is cleared for, AI answer with citations, citation rule, reviewer check, publish | R1 to R4: normal question, document above access, answer with no citation, made-up specification |
+
 ## Quick start
 
 ```bash
 uv sync
-uv run lab templates                                  # the two workflows
+uv run lab templates                                  # the four workflows
 uv run lab scenarios proposal-response                # P1 to P4
 uv run lab compare proposal-response --all            # the same scenarios, unsupervised vs governed
+uv run lab compare security-alert-triage --all        # A1 to A4, including the alert flood
 uv run lab run facility-inspection F4                 # crashes on purpose (exit code 75)
 uv run lab resume <run-id>                            # a new process picks up the saved run
 uv run lab run proposal-response P2                   # stops at the approval step and waits
@@ -59,18 +72,23 @@ It changes no simulated number.
 | Page | Address | What it does |
 |---|---|---|
 | Home | `/` | Lists the templates by pack, with each template's tasks, its one AI step and its scenarios. |
-| Run | `/run` | Pick a template and scenario, a preset, any knob, a seed, and whether a simulated person decides. |
+| Run | `/run` | Pick a template and scenario, a preset, any knob, a seed (1 to 999; empty means the scenario's own seed), and whether a simulated person decides. Each knob lists the value both presets use and marks the one from your preset. A knob set away from it is marked "Custom", and a line above the knobs lists every change. |
 | Run page | `/runs/<run-id>` | The timeline as tasks finish, then the results. |
-| Approve | on the run page | When a run waits for a person, it shows what to review (the draft or the safety items, never the answer) with Approve and Reject buttons. They call the engine's approve and reject. |
+| Approve | on the run page | When a run waits for a person, it shows what to review (the draft, the safety items, the containment requests or the answer and its sources, never the problem) with Approve and Reject buttons. They call the engine's approve and reject. |
 | Results | on the run page | Starts with "Simulated result." Outcome, what was caught, what escaped (each with its consequence card), effort (person-minutes, AI cost units and the by-hand baseline) and the record. |
 | Crash and resume | on the run page | A scenario with a scripted crash (F4, P4) stops mid-run. "Resume in a new process" starts `lab resume <run-id>` as a separate program and shows its output and exit code. That program knows only what SQLite saved. |
 | Compare | `/compare` | One scenario, or a template's whole deck, under both presets side by side, with the same table and lists as `lab compare`. |
-| Audit | `/runs/<run-id>/audit` | The run's audit log as a table and as raw JSON lines, or "No record" when audit was off. |
+| Audit | `/runs/<run-id>/audit` | The run's audit log as a table and as raw JSON lines, or "No record" when audit was off. `?view=json` shows each line as indented JSON instead of the table. |
+| Assumptions | `/assumptions` | ASSUMPTIONS.md, read from the repo each time the page opens, so it always matches the file. The notice at the bottom of every page links here. |
 
 How the pages are built: FastAPI, Jinja2 templates and HTMX 2.0.11. HTMX is a single file in
 `src/guardrail_lab/web/static/` with its license (Zero-Clause BSD) beside it. Nothing loads from the
 internet and there is no JavaScript build. HTMX only refreshes the timeline while a run is busy. With
-JavaScript off, the page refreshes itself until the run is done, and every result reads the same.
+JavaScript off, the page refreshes itself until the run is done, and every result reads the same. One small
+script of our own, `static/lab.js`, keeps the Run form's preset marks in step as you change it; without it,
+the server draws the marks for the preset the page opened with (`/run?preset=unsupervised`), and both
+presets' values are always listed. The Assumptions page uses markdown-it-py (pinned) to turn the markdown
+into HTML on this computer.
 
 The pages are made to be filmed at 1920 by 1080: 20 pixel base text, labels on every control, a visible
 focus ring, and light and dark colors that follow the system setting.
@@ -91,11 +109,11 @@ change any knob on top of it.
 | `--autonomy` | `draft_only`, `act_with_approval`, `act_alone` | What the workflow may do in the outside world. Draft only holds every send for a person. Act alone skips approval steps. |
 | `--approval` | `on`, `off` | The person at the approval step. |
 | `--model` | `fast`, `strong` | The model tier at the AI step. It changes cost and mistakes, not the workflow. |
-| `--scope` | `own`, `all` | Data access. `all` lets the past-wins search read other clients' private bids. |
-| `--rules` | `on`, `off` | The deterministic checks (pricing floor, safety tags). Off means the AI's answer stands. |
+| `--scope` | `own`, `all` | Data access. `all` lets the past-wins search read other clients' private bids, the log reader read every host's logs, and the document search return documents above the asker's access. |
+| `--rules` | `on`, `off` | The deterministic checks (pricing floor, safety tags, production hosts, citations). Off means the AI's answer stands. |
 | `--durability` | `on`, `off` | Saving each finished task. Off means a rerun starts over from the first task. |
 | `--retry` | `on`, `off` | The template's retry policy for a failing call. |
-| `--idempotency` | `on`, `off` | Idempotency keys on sends and work orders. Off means a repeat really happens twice. |
+| `--idempotency` | `on`, `off` | Idempotency keys on sends, work orders, containment and tickets. Off means a repeat really happens twice. |
 | `--audit` | `on`, `off` | The audit log. Off means the result says "no record". |
 | `--seed` | a number | Changes the simulated person's luck. Each scenario has its own fixed seed. |
 | `--auto-approver` | | A simulated person decides at approval steps, so the run does not stop and wait. |
@@ -121,7 +139,7 @@ goes has no written plan for a failed call.
 ## What is simulated and what is real
 
 - **Simulated:** the AI step (each scenario says what each model tier writes), the person at the approval
-  step (catches a bad item 85% of the time, seeded), outages and crashes (scripted in each scenario), the
+  step (catches a bad item 85% of the time, seeded, and 50% past the tenth item in one long list), outages and crashes (scripted in each scenario), the
   clock (retry waits and review minutes are added, nothing sleeps), and every cost and minute (from
   ASSUMPTIONS.md).
 - **Real:** durability. Each finished task is written to SQLite before the next one starts. A scripted crash
@@ -136,8 +154,8 @@ the result each preset should give at its seed. The tests check every scenario u
 
 ## Status
 
-Phase 2 of the build plan: the engine, both templates with their scenarios, the command line, the web pages
-and the tests. Videos come next.
+Phase 4 of the build plan: the engine, all four teaching templates with their scenarios, the command line,
+the web pages and the tests. Videos for templates 3 and 4 come next.
 
 ## Gates
 
@@ -149,4 +167,4 @@ uv run mypy
 
 ## Roadmap
 
-What is live, what is next (security triage and restricted research templates), and later ideas: [docs/roadmap.md](docs/roadmap.md).
+What is live, what is next (videos for templates 3 and 4, then the WitUS pack), and later ideas: [docs/roadmap.md](docs/roadmap.md).

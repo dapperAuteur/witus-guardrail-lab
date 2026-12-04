@@ -4,7 +4,7 @@
     <h2 id="timeline-h">Timeline</h2>
     {% if phase == "working" %}<p class="status">Working: the engine is running tasks now.</p>{% endif %}
     {% if live.events %}
-    <table class="timeline">
+    <table class="timeline striped">
       <caption>Each finished task, in order. Times are on the simulated clock.</caption>
       <thead>
         <tr><th scope="col">Clock</th><th scope="col">Task</th><th scope="col">Kind</th><th scope="col">What happened</th><th scope="col">Decided by</th></tr>

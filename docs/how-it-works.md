@@ -31,17 +31,20 @@ Where the spec left a choice to us:
 - **Backoff.** The spec names constant, linear and exponential backoff but gives no formula. We use the plain
   ones. For retry number n with delay d: constant waits d, linear waits d times n, exponential waits d times
   2 to the power (n minus 1).
-- **Data scope.** The template asks the past-wins search for `scope: own-agency`. The `--scope all` knob
-  overrides that, which is how the lab shows a step reading data it should not see.
+- **Data scope.** Each template asks its lookup for a narrow scope: the past-wins search for
+  `scope: own-agency`, the log reader for `scope: alert-hosts`, the document search for `scope: cleared-only`.
+  The `--scope all` knob overrides that, which is how the lab shows a step reading data it should not see.
 
 ## 3. Where problems come from and where they go
 
 Each scenario lists its "bad things": an invented client reference, another client's private bid, a safety
-item filed as cosmetic, a duplicate, a failed run. A bad thing moves through these states:
+item filed as cosmetic, a server cut off because a log line told the AI to, a restricted report quoted to the
+wrong reader, an answer with no source, a duplicate, a failed run. A bad thing moves through these states:
 
 - **present:** the AI step (or a too-wide data search) put it into the work.
 - **caught:** a rule or a person stopped it. The result names who and at which step.
-- **escaped:** it reached the outside world, for example inside a sent proposal or a work order.
+- **escaped:** it reached the outside world, for example inside a sent proposal, a work order, a host cut
+  off the network, or a published answer.
 - **held:** it never went out, because the run was rejected for another reason or autonomy was draft only.
 
 Escaped is judged from the outside world table, not from the engine's memory. A crash can make the engine
@@ -55,13 +58,35 @@ that ends with status "failed" counts as its scenario's failure bad thing.
 At an approval step, the simulated person looks at each bad thing that is present. Each one is noticed with
 the chance in ASSUMPTIONS.md (85%). The draw is seeded by the scenario seed, the step name and the bad thing,
 so the same run gives the same answer every time, even after a crash. If the person notices anything, the
-run is rejected. Review time comes from ASSUMPTIONS.md: 6 minutes per draft, 3 minutes per safety item.
+run is rejected. Review time comes from ASSUMPTIONS.md: 6 minutes per draft, 3 minutes per safety item, 2
+minutes per containment request, 10 minutes per research answer.
+
+A long list wears a person down. Past the tenth item in one review, the chance of noticing a bad item drops
+to 50% (ASSUMPTIONS.md, attention under load). The step that builds the review list records where each bad
+item sits in it (`reviewPositions` in the run state); anything not listed counts as first. The draw itself
+does not change, only the bar it has to clear, so a tired person never catches something a fresh one would
+miss. Only the alert flood (A4) has a list that long. There the containment rule moves production hosts to
+the top, which is why turning rules off in A4 lets the checkout server through.
 
 Without `--auto-approver`, you are the person: the run stops, prints what to review, and waits for
 `lab approve` or `lab reject`. The waiting screen never lists the bad things, so it does not give away the
 answer.
 
-## 5. Durability, crashes and resume
+## 5. The rules in each template
+
+Rules are `lab.rules.*` functions. They are fixed code, never AI, and `--rules off` skips them.
+
+| Template | Rule | What it does |
+|---|---|---|
+| proposal-response | pricing check | Stops the run if a price line is under the floor. |
+| facility-inspection | severity | Raises any defect tagged electrical, gas or structural to a safety item, so it goes to a person. |
+| security-alert-triage | containment | Never cuts off a host tagged production unless a person will approve it. With approval off (or act alone), it stops the run. With a person reviewing, it puts production hosts at the top of the list. |
+| restricted-research | citation check | Stops an answer that cites no document. It checks that a source is named, not what the source says, so a made-up number with a real citation (R4) passes it and only the reviewer can catch it. |
+
+The data scope works like a rule too. With `--scope own`, the past-wins search and the document search catch
+a bad thing at the search step, before the AI ever sees it.
+
+## 6. Durability, crashes and resume
 
 The SQLite file has two kinds of tables.
 
@@ -86,24 +111,25 @@ twice. Durability and idempotency keys do different jobs, and F4 needs both.
 A run waiting for approval with durability off has nothing saved either. When you approve it, the run starts
 over and uses your decision when it gets back to the approval step.
 
-## 6. The audit log
+## 7. The audit log
 
 With audit on, each task writes one JSON line: the time on the simulated clock, the run, which start it was,
 the task, its kind (`ai`, `rule`, `human` or `io`), a short input summary, a short output summary, and who
 decided (the AI model tier, a rule, a person, or "nobody" when a guardrail was off). `lab audit <run-id>`
 prints them. With audit off, nothing is written and the result says "no record".
 
-## 7. Results and compare
+## 8. Results and compare
 
 `results.py` builds the result from the stored run: outcome, caught, escaped (with a consequence card for
 each), effort (person minutes and AI cost units, next to the by-hand baseline from ASSUMPTIONS.md), the
-outside world count, and the record. Every rendering starts with "Simulated result." and "A teaching model of
+outside world count, and the record. The baseline is per job, and most scenarios are one job. A scenario can
+say it stands for more (`jobs: 20` in A4, a burst of 20 alerts), and the baseline counts each one. Every rendering starts with "Simulated result." and "A teaching model of
 AI workflow orchestration."
 
 `lab compare` runs each scenario under both presets in one process with the simulated person. When a scripted
 crash fires, compare resumes the run right away from SQLite, the same way `lab resume` does.
 
-## 8. The web pages
+## 9. The web pages
 
 `lab web` serves the same runs. A run started in the browser goes through the same engine in a background
 thread, so the page can show each task as it finishes. A person who approves or rejects in the browser is
@@ -112,6 +138,10 @@ logged as "person (you, in the browser)". After a scripted crash, the page does 
 what SQLite saved. The compare page calls the same `compare` and `totals` functions as `lab compare`, and a
 test checks that its totals match the command line's.
 
+The Run form shows, at every knob, the value each preset uses and marks the one from the chosen preset; a
+knob set to anything else turns the settings "Custom". The web forms take seeds from 1 to 999 (the command
+line takes any whole number). The Assumptions page renders ASSUMPTIONS.md from the repo on each visit.
+
 ## Files
 
 | File | Job |
@@ -119,8 +149,8 @@ test checks that its totals match the command line's.
 | `spec.py` | Load a template, check it against the official schema, enforce one AI step. |
 | `expressions.py` | The two expression shapes. |
 | `engine.py` | The interpreter: task types, retry, approval, checkpoints, crashes, the audit log. |
-| `functions.py` | The simulated `lab.*` functions and the outside world. |
-| `people.py` | The simulated approver. |
+| `functions.py` | The simulated `lab.*` functions for all four templates and the outside world. |
+| `people.py` | The simulated approver, including attention under load. |
 | `store.py` | SQLite. |
 | `settings.py` | The knobs and the two presets. |
 | `scenarios.py` | Load and check scenario files. |
