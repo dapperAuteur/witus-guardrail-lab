@@ -1,3 +1,17 @@
+.env*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+runs/
+*.sqlite
+*.db
+plans/
+
+# ---- GitHub Python template (from the repo's initial commit) ----
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
