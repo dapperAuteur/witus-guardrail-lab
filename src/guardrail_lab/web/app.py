@@ -47,6 +47,7 @@ from guardrail_lab.settings import (
 )
 from guardrail_lab.spec import REPO_ROOT, ai_steps, load_template, pack_of, template_names
 from guardrail_lab.store import RunRow, Store
+from guardrail_lab.web.evidence import FLAG_TEXT, build_evidence
 from guardrail_lab.web.runner import Live, Runner
 
 HERE = Path(__file__).parent
@@ -510,10 +511,13 @@ def _run_view(store: Store, runner: Runner, run: RunRow) -> dict[str, Any]:
     else:
         phase = "done"
     review = live.review
-    if phase == "waiting" and review is None:
-        saved = store.last_checkpoint(run.id)  # with durability on, the waiting state is in SQLite
-        if saved and saved.task.endswith("(waiting)"):
+    evidence = live.evidence
+    if phase != "working" and (evidence is None or (phase == "waiting" and review is None)):
+        saved = store.last_checkpoint(run.id)  # with durability on, the run state is in SQLite
+        if saved and phase == "waiting" and review is None and saved.task.endswith("(waiting)"):
             review = str(saved.state.get("reviewText", "")) or None
+        if saved and evidence is None:
+            evidence = build_evidence(saved.state)
     scenario = result.scenario
     return {
         "run": run,
@@ -525,6 +529,8 @@ def _run_view(store: Store, runner: Runner, run: RunRow) -> dict[str, Any]:
         "live": live,
         "phase": phase,
         "review": review,
+        "evidence": evidence,
+        "flag_text": FLAG_TEXT,
         "waiting_at": run.detail.split(". Next:")[0] if phase == "waiting" else "",
         "has_crash": scenario.crash is not None,
         "crash_note": live.crash or ("in a scripted crash" if run.crash_fired else "mid-way"),

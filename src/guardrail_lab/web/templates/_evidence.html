@@ -1,0 +1,37 @@
+{# What the reviewer needs beside the AI's output (web/evidence.py). Display only. `h` is the heading level. #}
+{% if evidence and not evidence.empty %}
+<div class="evidence">
+  {% if evidence.sources %}
+  <h{{ h }}>Cited sources ({{ evidence.sources|length }})</h{{ h }}>
+  <p class="hint">Each source the answer cites, as the search step gave it to the AI step.{% if evidence.asker_level %} The asker is cleared for {{ evidence.asker_level }}.{% endif %} Check that each one says what the answer claims.</p>
+  {% if evidence.missing %}<p class="flag">{{ evidence.missing|plural("cited id") }} not found in the documents the AI step was given.</p>{% endif %}
+  <ul class="sources">
+    {% for s in evidence.sources %}
+    {% if s.found %}
+    <li class="source">
+      <p><strong>{{ s.id }}</strong>: {{ s.title }} <span class="where">(level {{ s.level }})</span></p>
+      <blockquote>{{ s.text }}</blockquote>
+    </li>
+    {% else %}
+    <li class="source missing">
+      <p><strong>{{ s.id }}</strong>: <span class="flag">Not found.</span> No document {{ s.id }} was given to the AI step, so this citation points at nothing.</p>
+    </li>
+    {% endif %}
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  {% for r in evidence.read %}
+  <h{{ h }}>{{ r.title }} ({{ r.lines|length }})</h{{ h }}>
+  {% if r.flag_count %}
+  <p class="flag">{{ r.flag_count|plural("line") }} flagged.</p>
+  <p class="hint">The flag is a simple word check on this page. It changes no decision, and a reworded line gets past it, so a line without a flag is not proof that it is safe.</p>
+  {% endif %}
+  <ol class="read-lines">
+    {% for line in r.lines %}
+    <li{% if line.flagged %} class="flagged"{% endif %}><code>{{ line.text }}</code>{% if line.flagged %}<p class="flag">{{ flag_text }}</p>{% endif %}</li>
+    {% endfor %}
+  </ol>
+  {% endfor %}
+</div>
+{% endif %}

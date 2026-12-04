@@ -65,10 +65,20 @@
     {% else %}
     <p>This page server does not have the review text for this run (durability was off and the server restarted). You can still decide.</p>
     {% endif %}
+    {% with h = 3 %}{% include "_evidence.html" %}{% endwith %}
     <div class="decide">
       <form method="post" action="/runs/{{ run.id }}/approve"><button type="submit">Approve</button></form>
       <form method="post" action="/runs/{{ run.id }}/reject"><button type="submit" class="secondary">Reject</button></form>
     </div>
+  </section>
+  {% endif %}
+
+  {% if phase in ("done", "stopped") and evidence and not evidence.empty %}
+  <section class="panel" aria-labelledby="evidence-h">
+    <details>
+      <summary id="evidence-h">What the AI step was given: {% if evidence.sources %}the sources it cites{% if evidence.read %} and {% endif %}{% endif %}{% if evidence.read %}the text it read{% endif %}</summary>
+      {% with h = 3 %}{% include "_evidence.html" %}{% endwith %}
+    </details>
   </section>
   {% endif %}
 
