@@ -40,3 +40,53 @@ PRODUCTION_TAG = "production"
 
 # Restricted research: access levels, lowest first. A reader may see a document at or below their level.
 ACCESS_LEVELS = ("open", "internal", "restricted")
+
+
+# Missing numbers -------------------------------------------------------------------------------------------
+# A new template needs both effort numbers above before it can run. Without them the lab would stop with a
+# bare KeyError naming only the template, so the helpers below say what is missing and where to add it.
+
+NUMBER_NAMES = {
+    "MANUAL_MINUTES": "minutes for one person to do one job by hand",
+    "REVIEW_MINUTES": "minutes for one person to review one item at an approval step",
+}
+
+
+class MissingAssumptions(ValueError):
+    """A template has no effort numbers in this file (and so none in ASSUMPTIONS.md)."""
+
+
+def missing_numbers(template: str) -> list[str]:
+    """The names of the effort tables that have no entry for this template. Empty means it is ready to run."""
+    tables = {"MANUAL_MINUTES": MANUAL_MINUTES, "REVIEW_MINUTES": REVIEW_MINUTES}
+    return [name for name, table in tables.items() if template not in table]
+
+
+def missing_message(template: str, missing: list[str]) -> str:
+    wanted = "; ".join(f"{name} ({NUMBER_NAMES[name]})" for name in missing)
+    return (
+        f"Template {template!r} has no effort numbers yet, so the lab cannot score a run. Missing: {wanted}. "
+        f"Add the template to {', '.join(missing)} in src/guardrail_lab/assumptions.py, "
+        "and add a section for it in ASSUMPTIONS.md with the same numbers and the reason for each one "
+        "(then bump the version line and add a Changes note). tests/test_assumptions.py checks that the "
+        "two files agree."
+    )
+
+
+def check_numbers(template: str) -> None:
+    """Raise MissingAssumptions, in plain words, if the template is missing an effort number."""
+    missing = missing_numbers(template)
+    if missing:
+        raise MissingAssumptions(missing_message(template, missing))
+
+
+def manual_minutes(template: str) -> int:
+    """Minutes for one person to do one job of this template by hand (the baseline)."""
+    check_numbers(template)
+    return MANUAL_MINUTES[template]
+
+
+def review_minutes(template: str) -> int:
+    """Minutes for one person to review one item at this template's approval step."""
+    check_numbers(template)
+    return REVIEW_MINUTES[template]

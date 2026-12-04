@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from guardrail_lab import LABEL
+from guardrail_lab.assumptions import check_numbers, missing_numbers
 from guardrail_lab.compare import compare, render_compare
 from guardrail_lab.engine import CRASH_EXIT_CODE, Engine, Event, clock_text
 from guardrail_lab.results import build_result, render
@@ -123,9 +124,16 @@ def cmd_templates(args: argparse.Namespace, store: Store) -> int:
     for name in template_names():
         doc = load_template(name)
         tasks = [n for t in doc["do"] for n in t]
-        print(
+        line = (
             f"[{pack_of(name)}] {name}: {len(tasks)} tasks ({', '.join(tasks)}); AI step: {ai_steps(doc)[0]}"
         )
+        missing = missing_numbers(name)
+        if missing:  # it loads, but `lab run` would stop: say so here instead of failing later
+            line += (
+                f"  WARNING: cannot run yet, no effort numbers ({', '.join(missing)})."
+                " Add them to src/guardrail_lab/assumptions.py and ASSUMPTIONS.md."
+            )
+        print(line)
     return 0
 
 
@@ -139,6 +147,7 @@ def cmd_scenarios(args: argparse.Namespace, store: Store) -> int:
 
 def cmd_run(args: argparse.Namespace, store: Store) -> int:
     load_template(args.template)
+    check_numbers(args.template)  # before the run is saved, so a template with no numbers leaves no half run
     scenario = load_scenario(args.template, args.scenario)
     settings = settings_from(args)
     seed = scenario.seed if args.seed is None else args.seed
@@ -183,6 +192,7 @@ def cmd_compare(args: argparse.Namespace, store: Store) -> int:
     if not args.all and not args.scenario:
         raise ValueError("name a scenario or pass --all")
     load_template(args.template)
+    check_numbers(args.template)
     decks = load_scenarios(args.template) if args.all else [load_scenario(args.template, args.scenario)]
     rows = compare(store, decks, Tier(args.model) if args.model else None, args.seed)
     print(render_compare(args.template, rows))

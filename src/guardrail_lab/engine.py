@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from guardrail_lab import plural
-from guardrail_lab.assumptions import REVIEW_MINUTES, TASK_SECONDS
+from guardrail_lab.assumptions import TASK_SECONDS, review_minutes
 from guardrail_lab.expressions import evaluate, resolve
 from guardrail_lab.functions import REGISTRY, SIDE_EFFECTS, RunContext, StepResult, TaskError
 from guardrail_lab.people import simulated_review
@@ -318,7 +318,7 @@ class Engine:
             self.on_note(f"Waiting for a person at step {name}. What they review:\n{review}")
             how = f"lab approve {self.run.id}  or  lab reject {self.run.id}"
             return Halt("waiting", f"at step {name}, {plural(len(items), 'item')} to review. Next: {how}")
-        minutes = REVIEW_MINUTES[self.run.template] * len(items)
+        minutes = review_minutes(self.run.template) * len(items)
         self.store.add_meter(self.run.id, "person_minutes", minutes, name, self.start)
         self._tick(minutes * 60)
         self.decision = None
