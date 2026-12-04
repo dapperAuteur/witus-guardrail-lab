@@ -1,5 +1,5 @@
 [project]
-name = "guardrail-lab"
+name = "witus-guardrail-lab"
 version = "0.1.0"
 description = "WitUS Guardrail Lab: a teaching model of AI workflow orchestration. Every result is simulated."
 readme = "README.md"

@@ -20,7 +20,9 @@ SCHEMA_FILE = f"serverless-workflow-{SPEC_VERSION}.yaml"
 
 # The lab runs from its source tree (uv installs it in editable mode), so the folders sit beside src/.
 REPO_ROOT = Path(__file__).resolve().parents[2]
-WORKFLOWS_DIR = REPO_ROOT / "workflows"
+# Templates come in packs: packs/<pack>/workflows/<template>.yaml and packs/<pack>/scenarios/<template>/.
+# "teaching" holds the generic templates; "witus" holds models of the WitUS apps' own workflows.
+PACKS_DIR = REPO_ROOT / "packs"
 
 
 @cache
@@ -65,8 +67,25 @@ def ai_steps(doc: dict[str, Any]) -> list[str]:
     return found
 
 
+def _template_paths() -> dict[str, Path]:
+    paths: dict[str, Path] = {}
+    for path in sorted(PACKS_DIR.glob("*/workflows/*.yaml")):
+        if path.stem in paths:
+            raise ValueError(f"Template name {path.stem!r} is in two packs: {paths[path.stem]} and {path}")
+        paths[path.stem] = path
+    return paths
+
+
 def template_names() -> list[str]:
-    return [p.stem for p in sorted(WORKFLOWS_DIR.glob("*.yaml"))]
+    return sorted(_template_paths())
+
+
+def pack_of(name: str) -> str:
+    """The pack a template belongs to (the folder name under packs/)."""
+    path = _template_paths().get(name)
+    if path is None:
+        raise KeyError(f"No template {name!r}. Known: {', '.join(template_names())}")
+    return path.parent.parent.name
 
 
 @cache  # every start, resume and compare row loads the same files; parse and validate each once per process
@@ -74,8 +93,8 @@ def load_template(name: str) -> dict[str, Any]:
     """Load a template by name, check the schema, and enforce the exactly-one-AI-step rule.
 
     The result is cached and shared, so callers must not change it."""
-    path = WORKFLOWS_DIR / f"{name}.yaml"
-    if not path.exists():
+    path = _template_paths().get(name)
+    if path is None:
         raise KeyError(f"No template {name!r}. Known: {', '.join(template_names())}")
     doc = load_workflow(path)
     steps = ai_steps(doc)

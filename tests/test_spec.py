@@ -11,7 +11,7 @@ import yaml
 
 from guardrail_lab.spec import SCHEMA_FILE, load_workflow, schema_errors
 
-WORKFLOWS = sorted((Path(__file__).parent.parent / "workflows").glob("*.yaml"))
+WORKFLOWS = sorted((Path(__file__).parent.parent / "packs").glob("*/workflows/*.yaml"))
 PINNED_SHA256 = "df3326da907e17e743e9d9e888839481d1557abdf91c592e74f27506ff523f0b"
 
 
@@ -53,3 +53,21 @@ def test_missing_document_field_is_rejected() -> None:
     doc = yaml.safe_load((WORKFLOWS[0]).read_text())
     del doc["document"]["version"]
     assert schema_errors(doc)
+
+
+def test_teaching_templates_are_in_the_teaching_pack() -> None:
+    from guardrail_lab.spec import pack_of
+
+    assert pack_of("proposal-response") == "teaching"
+    assert pack_of("facility-inspection") == "teaching"
+
+
+def test_a_template_name_may_live_in_only_one_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from guardrail_lab import spec
+
+    for pack in ("a", "b"):
+        (tmp_path / pack / "workflows").mkdir(parents=True)
+        (tmp_path / pack / "workflows" / "same.yaml").write_text("document: {}\n")
+    monkeypatch.setattr(spec, "PACKS_DIR", tmp_path)
+    with pytest.raises(ValueError, match="two packs"):
+        spec.template_names()
