@@ -27,6 +27,10 @@ def test_shared_values() -> None:
     assert row_value("Cost of one AI call, fast model tier") == f"{a.AI_COST_UNITS['fast']} cost unit"
     assert row_value("Cost of one AI call, strong model tier") == f"{a.AI_COST_UNITS['strong']} cost units"
     assert row_value("Time one task takes on the simulated clock").startswith(f"{a.TASK_SECONDS} seconds")
+    assert row_value("Items a person reviews closely in one sitting") == str(a.FATIGUE_AFTER_ITEMS)
+    assert row_value("Chance of catching a bad item past that point").startswith(
+        f"{round(a.FATIGUED_CATCH_RATE * 100)}%"
+    )
 
 
 def test_template_values() -> None:
@@ -41,6 +45,28 @@ def test_template_values() -> None:
         row_value("Person signing off one safety item")
         == f"{a.REVIEW_MINUTES['facility-inspection']} minutes"
     )
+
+
+def test_new_template_values() -> None:
+    assert row_value("Analyst triaging one alert by hand") == (
+        f"{a.MANUAL_MINUTES['security-alert-triage']} minutes"
+    )
+    assert row_value("Person approving one containment request") == (
+        f"{a.REVIEW_MINUTES['security-alert-triage']} minutes"
+    )
+    assert row_value("Person answering a research question by hand") == (
+        f"{a.MANUAL_MINUTES['restricted-research']} minutes"
+    )
+    assert row_value("Person reviewing one AI answer") == f"{a.REVIEW_MINUTES['restricted-research']} minutes"
+    assert row_value("Access levels") == ", ".join(a.ACCESS_LEVELS)
+    assert f"tagged {a.PRODUCTION_TAG}" in row_value("Containment rule")
+    assert "cites no document" in row_value("Citation rule")
+
+
+def test_every_template_has_a_baseline_and_a_review_time() -> None:
+    from guardrail_lab.spec import template_names
+
+    assert set(a.MANUAL_MINUTES) == set(a.REVIEW_MINUTES) == set(template_names())
 
 
 def test_severity_tags() -> None:

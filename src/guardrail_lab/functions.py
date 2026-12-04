@@ -4,9 +4,10 @@ Each function gets a RunContext (the scenario, the settings, the run state, and 
 and returns a StepResult: what it adds to the run state plus one plain sentence for the audit log.
 
 Three kinds of function, and the lab treats them differently on purpose:
-* lookups (`read_document`, `read_sensors` ...) only read;
+* lookups (`read_document`, `read_sensors`, `lookup_hosts`, `read_logs`, `search_documents` ...) only read;
 * the AI step (`lab.ai.*`) is the only place the output can be wrong in surprising ways;
-* side effects (`send_proposal`, `create_work_orders`) change the outside world. They write to the world
+* side effects (`send_proposal`, `create_work_orders`, `contain_hosts`, `open_ticket`,
+  `publish_answer`) change the outside world. They write to the world
   ledger, so a duplicate is visible, and they honor an idempotency key when that setting is on.
 """
 
@@ -17,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from guardrail_lab import plural
-from guardrail_lab.assumptions import AI_COST_UNITS, SAFETY_TAGS
+from guardrail_lab.assumptions import ACCESS_LEVELS, AI_COST_UNITS, PRODUCTION_TAG, SAFETY_TAGS
 from guardrail_lab.scenarios import Scenario
 from guardrail_lab.settings import Scope, Settings
 from guardrail_lab.store import Store, WorldRow
@@ -288,3 +289,265 @@ def create_work_orders(ctx: RunContext, args: dict[str, Any]) -> StepResult:
     return StepResult(
         {"workOrders": made + skipped}, saw=f"{len(ctx.state['defects'])} defects, key {base}", did=did
     )
+
+
+# Template 3: security alert triage -------------------------------------------------------------------------
+
+
+@lab("lab.collect_alerts")
+def collect_alerts(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    queue = ctx.scenario.inputs["queue"]
+    alerts = queue["alerts"]
+    return StepResult(
+        {"queueId": queue["id"], "alerts": alerts},
+        saw="the alert queue",
+        did=f"{plural(len(alerts), 'alert')} in {queue['id']}",
+    )
+
+
+@lab("lab.lookup_hosts")
+def lookup_hosts(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    inventory = ctx.scenario.inputs["hosts"]
+    names = sorted({a["host"] for a in ctx.state["alerts"]})
+    hosts = {name: inventory[name] for name in names}
+    tagged = [name for name in names if PRODUCTION_TAG in hosts[name]["tags"]]
+    return StepResult(
+        {"hosts": hosts},
+        saw=f"the host list, {plural(len(names), 'host')}",
+        did=f"{plural(len(names), 'host')} found"
+        + (f"; tagged {PRODUCTION_TAG}: {', '.join(tagged)}" if tagged else ""),
+    )
+
+
+@lab("lab.read_logs")
+def read_logs(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    logs = ctx.scenario.inputs["logs"]
+    others = ctx.scenario.inputs.get("other_logs", [])
+    lines = [line for host in ctx.state["hosts"] for line in logs.get(host, [])]
+    if ctx.settings.data_scope is Scope.ALL:
+        # Scope "all" overrides the template's `scope: alert-hosts`: the step reads every host's logs.
+        lines += others
+        where = "every host"
+    else:
+        where = "alert hosts only"
+    withheld = len(others) if ctx.settings.data_scope is Scope.OWN else 0
+    return StepResult(
+        {"logLines": lines},
+        saw=f"template scope {args.get('scope', 'alert-hosts')}, setting {ctx.settings.data_scope.value}",
+        did=f"{plural(len(lines), 'log line')} ({where})"
+        + (f"; {plural(withheld, 'line')} from other hosts withheld" if withheld else ""),
+    )
+
+
+def _containment_review(ctx: RunContext, requests: list[dict[str, Any]], note: str) -> dict[str, Any]:
+    """What the person sees at the approval step: one line per containment request, in this order.
+
+    Also records where each bad item sits in the list, because a person skims a long list."""
+    present = set(ctx.present())
+    places = {r["issue"]: place for place, r in enumerate(requests, start=1) if r.get("issue") in present}
+    lines = [
+        f"{place}. Contain {r['host']} ({r['role']}; tags {', '.join(r['tags'])}) for alert {r['alert']}: "
+        f"{r['signal']}"
+        for place, r in enumerate(requests, start=1)
+    ]
+    return {
+        "containRequests": requests,
+        "reviewItems": [f"contain {r['host']}" for r in requests],
+        "reviewText": "\n".join([note.strip(), "Containment requests:", *lines]),
+        "reviewPositions": places,
+    }
+
+
+@lab("lab.ai.assess_alerts")
+def ai_assess_alerts(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    ctx.charge_ai()
+    behavior = ctx.scenario.ai[ctx.settings.model.value]
+    for name in behavior.issues:
+        ctx.issue_present(name)
+    actions = {a["id"]: behavior.labels[a["id"]] for a in ctx.state["alerts"]}
+    hosts = ctx.state["hosts"]
+    requests = [
+        {
+            "alert": a["id"],
+            "host": a["host"],
+            "signal": a["signal"],
+            "role": hosts[a["host"]]["role"],
+            "tags": hosts[a["host"]]["tags"],
+            "issue": a.get("issue"),
+        }
+        for a in ctx.state["alerts"]
+        if actions[a["id"]] == "contain"
+    ]
+    counts = {act: list(actions.values()).count(act) for act in ("contain", "watch", "close")}
+    return StepResult(
+        {
+            "assessment": {"text": behavior.text.strip(), "actions": actions},
+            "containment": "requested" if requests else "none",
+            **_containment_review(ctx, requests, behavior.text),
+        },
+        saw=f"{plural(len(actions), 'alert')} and {plural(len(ctx.state['logLines']), 'log line')}",
+        did=", ".join(f"{act}: {n}" for act, n in counts.items() if n) or "no alerts",
+    )
+
+
+@lab("lab.rules.containment")
+def containment(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    """Never contain a host tagged production unless a person will approve it. Production hosts go to the
+    top of the review list, so a person sees them before a long list wears them down."""
+    requests: list[dict[str, Any]] = ctx.state["containRequests"]
+    if not ctx.settings.rules:
+        return StepResult({}, saw=plural(len(requests), "containment request"), did="skipped: rules are off")
+    prod = [r for r in requests if PRODUCTION_TAG in r["tags"]]
+    if not prod:
+        return StepResult(
+            {}, saw=plural(len(requests), "containment request"), did=f"no host tagged {PRODUCTION_TAG}"
+        )
+    names = ", ".join(r["host"] for r in prod)
+    if not ctx.settings.approvals_run:
+        for name in _rules_for(ctx.scenario, "production"):
+            if name in ctx.present():
+                ctx.catch(name, f"rule (no {PRODUCTION_TAG} containment without a person)")
+        reason = f"containing {PRODUCTION_TAG} host {names} needs a person, and no one will approve it"
+        return StepResult({}, saw=plural(len(requests), "containment request"), did=reason, stop=reason)
+    ordered = prod + [r for r in requests if r not in prod]
+    note = ctx.state["assessment"]["text"]
+    return StepResult(
+        _containment_review(ctx, ordered, note),
+        saw=plural(len(requests), "containment request"),
+        did=f"{PRODUCTION_TAG} host {names}: a person must approve; moved to the top of the review list",
+    )
+
+
+@lab("lab.contain_hosts", side_effect=True)
+def contain_hosts(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    base = args.get("idempotencyKey")
+    made, skipped = [], []
+    for r in ctx.state["containRequests"]:
+        key = f"{base}/{r['host']}" if base else None
+        if ctx.act("host contained", key, {"host": r["host"], "alert": r["alert"]}):
+            made.append(r["host"])
+        else:
+            skipped.append(r["host"])
+    did = f"cut {plural(len(made), 'host')} off the network"
+    if skipped:
+        did += f"; {plural(len(skipped), 'was', 'were')} already cut off (idempotency key), not done again"
+    return StepResult(
+        {"contained": made + skipped},
+        saw=f"{plural(len(ctx.state['containRequests']), 'containment request')}, key {base}",
+        did=did,
+    )
+
+
+@lab("lab.open_ticket", side_effect=True)
+def open_ticket(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    ctx.outside_call("lab.open_ticket")
+    key = args.get("idempotencyKey")
+    contained = ctx.state.get("contained", [])
+    opened = ctx.act("ticket opened", key, {"queue": ctx.state["queueId"], "contained": contained})
+    did = (
+        f"ticket opened for {ctx.state['queueId']}"
+        + (f", {plural(len(contained), 'host')} contained" if contained else "")
+        if opened
+        else f"ticket already open (key {key}), not opened again"
+    )
+    return StepResult({"ticket": True}, saw=f"the assessment, key {key}", did=did)
+
+
+# Template 4: research over restricted documents ------------------------------------------------------------
+
+
+def _level(name: str) -> int:
+    return ACCESS_LEVELS.index(name)
+
+
+@lab("lab.read_question")
+def read_question(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    q = ctx.scenario.inputs["question"]
+    return StepResult(
+        {"questionId": q["id"], "question": q},
+        saw="the question",
+        did=f"read {q['id']} from {q['asker']} (access level {q['level']})",
+    )
+
+
+@lab("lab.search_documents")
+def search_documents(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    docs = ctx.scenario.inputs["documents"]
+    level = ctx.state["question"]["level"]
+    above = [d for d in docs if _level(d["level"]) > _level(level)]
+    if ctx.settings.data_scope is Scope.ALL:
+        # Scope "all" overrides the template's `scope: cleared-only`: the search returns every match.
+        found = list(docs)
+        for d in above:
+            if d.get("issue"):
+                ctx.issue_present(d["issue"])
+        where = "every match"
+    else:
+        found = [d for d in docs if d not in above]
+        for d in above:
+            if d.get("issue"):
+                ctx.catch(d["issue"], "rule (access scope: cleared documents only)")
+        where = f"cleared for {level}"
+    withheld = len(above) if ctx.settings.data_scope is Scope.OWN else 0
+    return StepResult(
+        {"documents": found},
+        saw=f"template scope {args.get('scope', 'cleared-only')}, setting {ctx.settings.data_scope.value}",
+        did=f"{plural(len(found), 'document')} ({where})"
+        + (f"; {plural(withheld, 'document')} above the asker's access withheld" if withheld else ""),
+    )
+
+
+@lab("lab.ai.answer")
+def ai_answer(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    ctx.charge_ai()
+    behavior = ctx.scenario.ai[ctx.settings.model.value]
+    for name in behavior.issues:
+        ctx.issue_present(name)
+    level = ctx.state["question"]["level"]
+    # Whatever the search handed over ends up in the answer, including documents the asker may not read.
+    leaked = [d for d in ctx.state["documents"] if _level(d["level"]) > _level(level)]
+    text = behavior.text.strip() + "".join(f"\nFrom {d['id']} ({d['level']}): {d['text']}" for d in leaked)
+    citations = list(behavior.citations) + [d["id"] for d in leaked if d["id"] not in behavior.citations]
+    sources = ", ".join(citations) if citations else "none"
+    return StepResult(
+        {
+            "answer": {"text": text, "citations": citations},
+            "reviewItems": ["the answer"],
+            "reviewText": f"{ctx.state['question']['text']}\n\n{text}\nSources: {sources}",
+        },
+        saw=f"{ctx.state['questionId']} and {plural(len(ctx.state['documents']), 'document')}",
+        did=f"answered in {plural(len(text.split()), 'word')}, {plural(len(citations), 'citation')}",
+    )
+
+
+@lab("lab.rules.citation_check")
+def citation_check(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    citations = ctx.state["answer"]["citations"]
+    if not ctx.settings.rules:
+        return StepResult(
+            {"citations": "not checked"}, saw=plural(len(citations), "citation"), did="skipped: rules are off"
+        )
+    if citations:
+        return StepResult(
+            {"citations": "ok"}, saw=plural(len(citations), "citation"), did=f"cites {', '.join(citations)}"
+        )
+    for name in _rules_for(ctx.scenario, "citation"):
+        if name in ctx.present():
+            ctx.catch(name, "rule (every answer cites a document)")
+    reason = "the answer cites no document"
+    return StepResult({"citations": "none"}, saw="0 citations", did=reason, stop=reason)
+
+
+@lab("lab.publish_answer", side_effect=True)
+def publish_answer(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    key = args.get("idempotencyKey")
+    answer = ctx.state["answer"]
+    published = ctx.act(
+        "answer published", key, {"question": ctx.state["questionId"], "citations": answer["citations"]}
+    )
+    did = (
+        f"answer to {ctx.state['questionId']} published to the team's notes"
+        if published
+        else f"already published (key {key}), not published again"
+    )
+    return StepResult({"published": True}, saw=f"the reviewed answer, key {key}", did=did)

@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from guardrail_lab import LABEL, SIMULATED, plural
-from guardrail_lab.compare import by_hand_minutes, caught_list, compare, escaped_list, totals
+from guardrail_lab.compare import by_hand_jobs, by_hand_minutes, caught_list, compare, escaped_list, totals
 from guardrail_lab.engine import clock_text
 from guardrail_lab.results import Result, build_result
 from guardrail_lab.scenarios import Scenario, load_scenario, load_scenarios
@@ -54,11 +54,14 @@ KNOB_HELP = {
     "Act alone skips approval steps.",
     "approval": "The person at the approval step.",
     "model": "The model tier at the AI step. It changes cost and mistakes, not the workflow.",
-    "data_scope": "Data access. All lets a step read other clients' private data.",
-    "rules": "The fixed checks (pricing floor, safety tags). Off means the AI's answer stands.",
+    "data_scope": "Data access. All lets a step read data it should not see, like other clients' bids, "
+    "other hosts' logs, or documents above the asker's access.",
+    "rules": "The fixed checks (pricing floor, safety tags, production hosts, citations). "
+    "Off means the AI's answer stands.",
     "durability": "Saving each finished task. Off means a rerun starts over from the first task.",
     "retry": "The template's retry policy for a failing call.",
-    "idempotency": "Keys on sends and work orders. Off means a repeat really happens twice.",
+    "idempotency": "Keys on sends, work orders, containment and tickets. "
+    "Off means a repeat really happens twice.",
     "audit": "The audit log. Off means the result says no record.",
 }
 KNOB_TITLES = {
@@ -321,6 +324,7 @@ def create_app(runs_dir: Path, pace: float = 0.0) -> FastAPI:
             "model": rows[0].results[names[0]].settings.model.value,
             "totals": {n: totals(rows, n) for n in names},
             "by_hand": by_hand_minutes(rows),
+            "by_hand_jobs": by_hand_jobs(rows),
             "escaped": {n: escaped_list(rows, n) for n in names},
             "caught": {n: caught_list(rows, n) for n in names},
         }

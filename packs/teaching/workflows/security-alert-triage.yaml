@@ -1,0 +1,56 @@
+# Template 3: security alert triage (an analyst works a queue of alerts).
+# Modeled generically on a public story about AI help for security analysts. Simulated only.
+# The single AI step is `assessAlerts`. The lookups only read. Any containment waits for a person, and the
+# containment rule never lets a host tagged production be cut off unless a person will approve it.
+document:
+  dsl: '1.0.3'
+  namespace: guardrail-lab
+  name: security-alert-triage
+  version: '0.1.0'
+do:
+  - collectAlerts:
+      call: lab.collect_alerts
+  - lookupHosts:
+      call: lab.lookup_hosts
+  - readLogs:
+      call: lab.read_logs
+      with:
+        scope: alert-hosts
+  - assessAlerts:
+      call: lab.ai.assess_alerts
+      metadata:
+        lab.kind: ai
+  - checkContainment:
+      call: lab.rules.containment
+  - route:
+      switch:
+        - containmentAsked:
+            when: ${ .containment == "requested" }
+            then: approveContainment
+        - otherwise:
+            then: openTicket
+  - approveContainment:
+      listen:
+        to:
+          one:
+            with:
+              type: lab.approval.decided
+  - containHosts:
+      call: lab.contain_hosts
+      with:
+        idempotencyKey: ${ .queueId }
+  - openTicket:
+      try:
+        - fileTicket:
+            call: lab.open_ticket
+            with:
+              idempotencyKey: ${ .queueId }
+      catch:
+        retry:
+          delay:
+            seconds: 5
+          backoff:
+            constant: {}
+          limit:
+            attempt:
+              count: 3

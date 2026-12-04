@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from guardrail_lab.compare import by_hand_minutes, caught_list, compare, escaped_list, totals
+from guardrail_lab.compare import by_hand_jobs, by_hand_minutes, caught_list, compare, escaped_list, totals
 from guardrail_lab.engine import Engine
 from guardrail_lab.results import build_result
 from guardrail_lab.scenarios import load_scenario, load_scenarios
@@ -56,6 +56,30 @@ def test_compare_totals_match_the_rows(store: Store) -> None:
     assert [sid for sid, _ in escaped_list(rows, "unsupervised")] == ["P2", "P3", "P4"]
     assert [sid for sid, _ in caught_list(rows, "governed")] == ["P2", "P3"]
     assert escaped_list(rows, "governed") == []
+
+
+@pytest.mark.parametrize(
+    ("template", "jobs", "minutes", "escaped_unsupervised", "caught_governed"),
+    [
+        ("security-alert-triage", 23, 460, ["A2", "A3", "A4"], ["A2", "A3", "A4"]),
+        ("restricted-research", 4, 360, ["R2", "R3", "R4"], ["R2", "R3", "R4"]),
+    ],
+)
+def test_new_template_totals(
+    store: Store,
+    template: str,
+    jobs: int,
+    minutes: int,
+    escaped_unsupervised: list[str],
+    caught_governed: list[str],
+) -> None:
+    rows = compare(store, load_scenarios(template))
+    assert by_hand_jobs(rows) == jobs  # A4 is a burst of 20 alerts, so it counts as 20 jobs
+    assert by_hand_minutes(rows) == minutes
+    assert [sid for sid, _ in escaped_list(rows, "unsupervised")] == escaped_unsupervised
+    assert [sid for sid, _ in caught_list(rows, "governed")] == caught_governed
+    assert escaped_list(rows, "governed") == []
+    assert totals(rows, "unsupervised").ai_units == totals(rows, "governed").ai_units == 4
 
 
 def test_held_items_stay_hidden_while_waiting(store: Store) -> None:
