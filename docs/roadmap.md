@@ -25,7 +25,8 @@ WitUS Guardrail Lab is a teaching model of AI workflow orchestration. Every resu
 
 ## In progress
 
-- **Phase 3:** short silent videos of templates 1 and 2 for narration (S1 to S4), and a blog series.
+- **Phase 3:** silent videos of templates 1 and 2 (S1 to S4) are recorded and waiting for narration; the blog series
+  is being written.
 
 ## Next: Phase 4 videos
 
