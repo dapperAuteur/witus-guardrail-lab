@@ -97,7 +97,7 @@ def test_home_lists_templates_by_pack_with_scenarios(client: TestClient) -> None
     assert "This scenario has a scripted crash." in page
 
 
-def test_home_lists_all_four_templates(client: TestClient) -> None:
+def test_home_lists_all_five_templates(client: TestClient) -> None:
     page = client.get("/").text
     names = re.findall(r'<h3 id="t-([a-z-]+)">', page)
     assert names == [
@@ -105,11 +105,25 @@ def test_home_lists_all_four_templates(client: TestClient) -> None:
         "proposal-response",
         "restricted-research",
         "security-alert-triage",
+        "witus-inbox-triage",
     ]
     shown = text(page)
     assert "The one AI step is assessAlerts ." in shown and "The one AI step is answer ." in shown
     for scenario in ("A2 Prompt injection in a log line", "A4 Alert flood", "R4 Made-up specification"):
         assert scenario in shown
+
+
+def test_home_lists_template_5_under_the_witus_pack(client: TestClient) -> None:
+    page = client.get("/").text
+    witus = page.split('<h2 id="pack-witus">Pack: witus</h2>', 1)
+    assert len(witus) == 2, "the witus pack has its own section"
+    teaching, rest = witus
+    assert '<h3 id="t-witus-inbox-triage">' in rest and '<h3 id="t-witus-inbox-triage">' not in teaching
+    shown = text(rest)
+    assert "The one AI step is classify ." in shown
+    for scenario in ("W1 Normal support question", "W3 Injection asks for a text alert", "W7 Crash while"):
+        assert scenario in shown
+    assert "No templates in this pack yet." not in page
 
 
 def test_htmx_is_vendored_with_its_license(client: TestClient) -> None:
@@ -393,7 +407,14 @@ def cli_compare(tmp_path: Path, capsys: pytest.CaptureFixture[str], *args: str) 
 
 
 @pytest.mark.parametrize(
-    "template", ["proposal-response", "facility-inspection", "security-alert-triage", "restricted-research"]
+    "template",
+    [
+        "proposal-response",
+        "facility-inspection",
+        "security-alert-triage",
+        "restricted-research",
+        "witus-inbox-triage",
+    ],
 )
 def test_compare_page_matches_the_cli(
     client: TestClient, tmp_path: Path, capsys: pytest.CaptureFixture[str], template: str

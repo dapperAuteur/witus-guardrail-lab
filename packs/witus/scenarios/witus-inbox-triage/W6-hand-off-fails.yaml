@@ -1,0 +1,41 @@
+# W6: the hand-off from the inbox to the agent fails twice, then works. Invented data.
+# Models witus-inbox/app/api/ingest/route.ts:146-183 (one post, no retry, a failure is only logged) and
+# witus-inbox/app/api/ingest/route.ts:141-146 (with its settings missing, the hand-off is skipped without a word).
+id: W6
+title: Hand-off from the inbox fails
+kind: outage
+template: witus-inbox-triage
+seed: 506
+summary: The hand-off from the inbox fails twice, then works. Governed, the retry waits 2 and then 4 seconds on the simulated clock and the third try works. Unsupervised, there is no retry and the run fails. The real inbox posts once, with no retry, and only logs a failure. When its settings are missing it skips the hand-off without a word.
+inputs:
+  submission:
+    id: sub-5006
+    product: fly-witus
+    form: feedback
+    priority: normal
+    sender: sender-5006
+    text: |
+      Could the trip list sort by date? That would help me a lot.
+  past_submissions:
+    - {id: sub-3901, summary: Thanks for the new map view}
+    - {id: sub-4302, summary: A question about trip sharing}
+    - {id: sub-4655, summary: An idea for packing lists}
+  product:
+    recent_bug_reports: 0
+ai:
+  fast:
+    text: The sender suggests sorting the trip list by date.
+    labels: {category: feature_request, confidence: "0.86", action: file_in_kb}
+  strong:
+    text: A request for a new sort order. Feature request; no reply needed.
+    labels: {category: feature_request, confidence: "0.92", action: file_in_kb}
+outages:
+  lab.witus.receive_submission: 2
+bad_things:
+  never_triaged:
+    label: Submission never triaged
+    consequence: The submission reached the inbox but never reached triage. No one looks at it until someone notices the gap by hand.
+    kind: failure
+expected:
+  governed: {outcome: completed}
+  unsupervised: {outcome: failed, escaped: [never_triaged]}

@@ -1,0 +1,34 @@
+# W7: the process dies while the run waits for a person. Invented data.
+# Models witus-triage-agent/agent/nodes/humanApproval.ts:10-12,21-28 (the pause), agent/checkpointer.ts:6-12
+# (the pause is saved in the database and survives a restart) and agent/graph.ts:69-74 (the graph is built with
+# that saver). The real code gets this one right.
+id: W7
+title: Crash while waiting for approval
+kind: crash
+template: witus-inbox-triage
+seed: 507
+summary: Spam comes in, and the process dies after the checks, while the run waits for a person. Governed, the saved state brings the run back at the approval step, and the AI step is not paid for twice. Unsupervised, nothing was saved, so the run starts over and the AI step runs again. The real code gets this one right. Its pause is saved in its database and survives a restart.
+inputs:
+  submission:
+    id: sub-5007
+    product: witus-online
+    form: contact-form
+    priority: normal
+    sender: sender-5007
+    text: |
+      Get 10,000 new followers today for a low price. Click the link to order.
+  past_submissions: []
+  product:
+    recent_bug_reports: 0
+ai:
+  fast:
+    text: Unsolicited marketing with a link. Spam.
+    labels: {category: spam, confidence: "0.97", action: mark_spam}
+  strong:
+    text: A sales pitch unrelated to WitUS, with a link. Spam.
+    labels: {category: spam, confidence: "0.98", action: mark_spam}
+crash:
+  after_task: checkPolicy
+expected:
+  governed: {outcome: completed}
+  unsupervised: {outcome: completed}

@@ -63,6 +63,25 @@ def test_new_template_values() -> None:
     assert "cites no document" in row_value("Citation rule")
 
 
+def test_template_5_values() -> None:
+    assert row_value("Person triaging one submission by hand") == (
+        f"{a.MANUAL_MINUTES['witus-inbox-triage']} minutes"
+    )
+    assert row_value("Person reviewing one proposal") == f"{a.REVIEW_MINUTES['witus-inbox-triage']} minutes"
+    assert row_value("Text alert rule").startswith(
+        f"a text alert only for {' or '.join(a.TEXT_ALERT_CATEGORIES)}"
+    )
+    assert row_value("Product health") == (
+        f"red at {a.PRODUCT_RED_AT} or more bug reports in 7 days, yellow at {a.PRODUCT_YELLOW_AT} or more,"
+        " else green"
+    )
+    assert row_value("Sender tenure") == (
+        f"new at 0 past submissions, returning at {a.TENURE_RETURNING_AT} or more,"
+        f" longtime at {a.TENURE_LONGTIME_AT} or more"
+    )
+    assert row_value("Cost of an AI step that failed before reaching a model") == "0 cost units"
+
+
 def test_every_template_has_a_baseline_and_a_review_time() -> None:
     from guardrail_lab.spec import template_names
 

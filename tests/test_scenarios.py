@@ -22,6 +22,7 @@ def test_the_decks_are_the_ones_assumptions_md_describes() -> None:
         *("P1", "P2", "P3", "P4"),
         *("R1", "R2", "R3", "R4"),
         *("A1", "A2", "A3", "A4"),
+        *("W1", "W2", "W3", "W4", "W5", "W6", "W7"),
     ]
     assert all(set(d.expected) == {"governed", "unsupervised"} for d in DECKS)
 

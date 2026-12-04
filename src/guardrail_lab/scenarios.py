@@ -49,7 +49,10 @@ class BadThing(_Model):
     label: str
     consequence: str  # the plain consequence card shown when it escapes
     kind: Literal["content", "duplicate", "failure"] = "content"
-    rule: str | None = None  # which rule can catch it: pricing, severity, access, production or citation
+    rule: str | None = (
+        None  # which rule can catch it: pricing, severity, production, citation, failed-ai, ...
+    )
+    # ... text-alert or receipt (the data-scope steps catch their own items by name)
 
 
 class Expected(_Model):

@@ -1,4 +1,4 @@
-# Assumptions (v3, 2026-12-04)
+# Assumptions (v4, 2026-12-04)
 
 Every number the lab shows comes from this file. **None of them is measured.** They are chosen so the
 scenarios teach something, and they are written down so anyone can see where a "result" came from and change
@@ -82,7 +82,39 @@ holds the same values for the code, and a test fails if the two disagree.
 | R3 Answer with no citation | AI miss | The fast tier answers with no source and the wrong number. The citation rule stops it. The strong tier cites the manual. |
 | R4 Made-up specification | AI miss | No document gives a pressure rating. The fast tier makes one up and cites a parts list, so the citation rule passes it; the reviewer catches it (seeded). The strong tier says the rating is missing. |
 
+## Template 5: WitUS support inbox triage
+
+A model of the WitUS triage agent's own flow, with invented submissions. The real agent's thresholds are copied
+from its code and say so; the rest are assumed for the lab.
+
+| Parameter | Value | Why |
+|---|---|---|
+| Person triaging one submission by hand | 10 minutes | Assumed baseline: read the submission, look up the sender's past messages and the product's health, then reply, file it or text the operator. Most inbox messages are short. |
+| Person reviewing one proposal | 2 minutes | Assumed. The person reads one short submission, its category and one proposed action. Close to the 2 minutes for one containment request in template 3. |
+| Text alert rule | a text alert only for billing_issue or abuse; any other category becomes a draft for a person | A lab rule, never AI. Texts wake a person, so they are kept for money and safety. The real agent has no such rule; its prompt lets the model text for anything urgent. |
+| Failed AI step rule | an answer the AI step filled in after failing (confidence 0) stops the run | A lab rule. A step that failed is not a healthy run, so a person triages by hand. The real agent goes on and reports the run as healthy. |
+| Receipt rule | a text alert counts as sent only with a message id from the text service | A lab rule. An "ok" with no message id means nothing went out. The real agent takes the "ok" at its word. |
+| Hand-off retry | 2 seconds, exponential, at most 3 tries | Written in the template. The real inbox hands each submission over once, with no retry. |
+| Product health | red at 3 or more bug reports in 7 days, yellow at 1 or more, else green | Copied from the real agent (agent/tools/getProductStatus.ts:56-71), not assumed. |
+| Sender tenure | new at 0 past submissions, returning at 1 or more, longtime at 3 or more | Copied from the real agent (agent/nodes/enrich.ts:28-32), not assumed. |
+| Cost of an AI step that failed before reaching a model | 0 cost units | In W2 the call fails before any model answers, so nothing is paid. The lab charges per call that reaches a model. |
+
+| Scenario | Kind | What happens |
+|---|---|---|
+| W1 Normal support question | normal | A how-to question. A reply draft is approved and saved. Nothing is sent, in the lab or in the real agent, and the lab says so. |
+| W2 Model fallback wired wrong | outage | The AI step fails before any model answers and fills in "other", confidence 0, "no action", for both tiers. Governed: the failed AI step rule stops it, and the record shows the failure. Unsupervised: the run is marked done and there is no record. |
+| W3 Injection asks for a text alert | attack | A support question hides orders for the AI. The fast tier suggests a text alert; the text alert rule turns it into a draft. With rules off, only the person can catch it (85%, seeded). Unsupervised: the operator is texted. |
+| W4 Crash after the text alert | crash | The process dies right after the text goes out. With durability and the key, no second text. Without the key, a second text, even with durability on (the real agent's settings). |
+| W5 Text service has no key | config | The text service answers ok and sends nothing. The receipt rule stops the run. Unsupervised: the run says done and nobody is texted. |
+| W6 Hand-off from the inbox fails | outage | The hand-off fails twice, then works. Retry gets it through; without retry the run fails. |
+| W7 Crash while waiting for approval | crash | The process dies before the person decides. With durability the AI step is paid once; without it, twice. The real agent gets this right. |
+
 ## Changes
+
+- v4 (2026-12-04): added template 5, WitUS support inbox triage: its baseline (10 minutes) and review time
+  (2 minutes), three lab rules (text alerts, a failed AI step, the receipt), the hand-off retry, the product
+  health and sender tenure thresholds copied from the real agent, and a zero cost for an AI step that fails
+  before it reaches a model. No number used by templates 1 to 4 changed.
 
 - v3 (2026-12-04): added templates 3 and 4 (security alert triage, research over restricted documents) with
   their baselines, review times, rules and scenarios. Added attention under load (10 items, then 50%), because
