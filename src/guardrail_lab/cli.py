@@ -16,12 +16,20 @@ from guardrail_lab.compare import compare, render_compare
 from guardrail_lab.engine import CRASH_EXIT_CODE, Engine, Event, clock_text
 from guardrail_lab.results import build_result, render
 from guardrail_lab.scenarios import load_scenario, load_scenarios
-from guardrail_lab.settings import PRESETS, Autonomy, Scope, Settings, Tier, title_for
+from guardrail_lab.settings import (
+    PRESETS,
+    SWITCHES,
+    Autonomy,
+    Scope,
+    Settings,
+    Tier,
+    settings_for,
+    title_for,
+)
 from guardrail_lab.spec import REPO_ROOT, ai_steps, load_template, pack_of, template_names
 from guardrail_lab.store import Store
 
 FAILED_EXIT_CODE = 3
-SWITCHES = ("approval", "rules", "durability", "retry", "idempotency", "audit")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -84,20 +92,28 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("--model", choices=[t.value for t in Tier], help="model tier for both presets")
     c.add_argument("--seed", type=int)
     c.set_defaults(handler=cmd_compare)
+
+    w = sub.add_parser("web", help="start the web pages (default http://127.0.0.1:8765)")
+    w.add_argument("--host", default="127.0.0.1", help="address to listen on (default: this computer only)")
+    w.add_argument("--port", type=int, default=8765)
+    w.add_argument(
+        "--pace",
+        type=float,
+        default=0.5,
+        help="real seconds to pause after each task so you can watch the timeline (default 0.5; 0 = none)",
+    )
+    w.set_defaults(handler=cmd_web)
     return p
 
 
 def settings_from(args: argparse.Namespace) -> Settings:
-    changes: dict[str, object] = {
-        name: getattr(args, name) == "on" for name in SWITCHES if getattr(args, name)
-    }
-    if args.autonomy:
-        changes["autonomy"] = Autonomy(args.autonomy)
-    if args.model:
-        changes["model"] = Tier(args.model)
-    if args.scope:
-        changes["data_scope"] = Scope(args.scope)
-    return PRESETS[args.preset].model_copy(update=changes)
+    return settings_for(
+        args.preset,
+        autonomy=args.autonomy,
+        model=args.model,
+        scope=args.scope,
+        switches={name: getattr(args, name) for name in SWITCHES},
+    )
 
 
 # Commands --------------------------------------------------------------------------------------------------
@@ -170,6 +186,17 @@ def cmd_compare(args: argparse.Namespace, store: Store) -> int:
     decks = load_scenarios(args.template) if args.all else [load_scenario(args.template, args.scenario)]
     rows = compare(store, decks, Tier(args.model) if args.model else None, args.seed)
     print(render_compare(args.template, rows))
+    return 0
+
+
+def cmd_web(args: argparse.Namespace, store: Store) -> int:
+    import uvicorn  # only the web command needs the web packages
+
+    from guardrail_lab.web import create_app
+
+    app = create_app(Path(args.runs_dir), pace=args.pace)
+    print(f"{LABEL} Web pages at http://{args.host}:{args.port}/  (Ctrl+C to stop)")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
 
 

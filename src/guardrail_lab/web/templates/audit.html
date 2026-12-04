@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Audit log for run {{ run.id }}</h1>
+<p><a href="/runs/{{ run.id }}">Back to the run</a></p>
+<section class="panel results" aria-labelledby="audit-h">
+  <p class="simulated"><strong>{{ SIMULATED }}</strong> {{ LABEL }}</p>
+  <h2 id="audit-h">Record</h2>
+  {% if not audit_on %}
+  <p>No record: the audit log was off for run {{ run.id }}. Nobody can say later who or what decided each step.</p>
+  {% elif not lines %}
+  <p>The audit log is on, but no task has finished yet.</p>
+  {% else %}
+  <div class="scroll">
+  <table>
+    <caption>{{ lines|length|plural("line") }}, one per finished task. Times are on the simulated clock.</caption>
+    <thead>
+      <tr><th scope="col">Time</th><th scope="col">Start</th><th scope="col">Task</th><th scope="col">Kind</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Decided by</th></tr>
+    </thead>
+    <tbody>
+      {% for l in lines %}
+      <tr>
+        <td>{{ l.time }}</td><td>{{ l.start }}</td><th scope="row">{{ l.task }}</th><td>{{ l.kind }}</td>
+        <td>{{ l.input }}</td><td>{{ l.output }}</td><td>{{ l.decided_by }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <details>
+    <summary>The raw log, one JSON line per task (the same as <code>lab audit {{ run.id }}</code>)</summary>
+    <pre class="output">{{ raw|join("\n") }}</pre>
+  </details>
+  {% endif %}
+</section>
+{% endblock %}

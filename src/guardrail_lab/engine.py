@@ -140,8 +140,10 @@ class Engine:
         crash: Callable[[str], None] | None = None,
         on_event: Callable[[Event], None] | None = None,
         on_note: Callable[[str], None] | None = None,
+        person: str = "person (you, at the command line)",
     ) -> None:
         self.store = store
+        self.person = person  # who decided, in the audit log, when a real person approves or rejects
         self.run = store.get_run(run_id)
         self.settings = Settings.model_validate_json(self.run.settings)
         self.scenario = load_scenario(self.run.template, self.run.scenario)
@@ -304,7 +306,7 @@ class Engine:
             noticed = simulated_review(self.run.seed, name, self._present())
             decision, by = ("reject" if noticed else "approve"), "person (simulated)"
         elif self.decision:
-            decision, by = self.decision, "person (you, at the command line)"
+            decision, by = self.decision, self.person
             noticed = self._present() if decision == "reject" else []
         else:
             if self.settings.durability:

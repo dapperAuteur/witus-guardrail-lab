@@ -5,6 +5,7 @@ Each knob switches off one guardrail so you can watch what breaks (plan 43, sect
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
@@ -89,6 +90,39 @@ UNSUPERVISED = Settings(
 
 PRESETS: dict[str, Settings] = {"unsupervised": UNSUPERVISED, "governed": GOVERNED}
 PRESET_TITLES: dict[str, str] = {"unsupervised": "Unsupervised agent", "governed": "Governed workflow"}
+
+# The on/off knobs, in the order the command line and the web form list them.
+SWITCHES = ("approval", "rules", "durability", "retry", "idempotency", "audit")
+
+
+def settings_for(
+    preset: str,
+    *,
+    autonomy: str | None = None,
+    model: str | None = None,
+    scope: str | None = None,
+    switches: Mapping[str, str | None] | None = None,
+) -> Settings:
+    """Start from a preset and change only the knobs that were given. Switch values are "on" or "off".
+
+    The command line and the web form both build their settings here, so they always agree."""
+    changes: dict[str, object] = {}
+    for name, value in (switches or {}).items():
+        if name not in SWITCHES:
+            raise ValueError(f"No knob named {name!r}")
+        if value:
+            if value not in ("on", "off"):
+                raise ValueError(f"{name} must be on or off, not {value!r}")
+            changes[name] = value == "on"
+    if autonomy:
+        changes["autonomy"] = Autonomy(autonomy)
+    if model:
+        changes["model"] = Tier(model)
+    if scope:
+        changes["data_scope"] = Scope(scope)
+    if preset not in PRESETS:
+        raise ValueError(f"No preset {preset!r}. Known: {', '.join(PRESETS)}")
+    return PRESETS[preset].model_copy(update=changes)
 
 
 def title_for(settings: Settings) -> str:

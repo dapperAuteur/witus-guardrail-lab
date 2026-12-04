@@ -1,0 +1,78 @@
+<div id="live" aria-live="polite"
+  {% if phase == "working" %}hx-get="/runs/{{ run.id }}/live" hx-trigger="every 500ms" hx-swap="outerHTML"{% endif %}>
+  <section aria-labelledby="timeline-h">
+    <h2 id="timeline-h">Timeline</h2>
+    {% if phase == "working" %}<p class="status">Working: the engine is running tasks now.</p>{% endif %}
+    {% if live.events %}
+    <table class="timeline">
+      <caption>Each finished task, in order. Times are on the simulated clock.</caption>
+      <thead>
+        <tr><th scope="col">Clock</th><th scope="col">Task</th><th scope="col">Kind</th><th scope="col">What happened</th><th scope="col">Decided by</th></tr>
+      </thead>
+      <tbody>
+        {% set ns = namespace(start=0) %}
+        {% for start, e in live.events %}
+        {% if start != ns.start %}{% set ns.start = start %}
+        <tr class="start"><th scope="rowgroup" colspan="5">Start {{ start }}</th></tr>
+        {% endif %}
+        <tr>
+          <td>{{ e.clock|clock }}</td>
+          <th scope="row">{{ e.task }}</th>
+          <td>{{ e.kind }}</td>
+          <td>{{ e.did }}</td>
+          <td>{{ e.decided_by }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% elif phase != "working" %}
+    <p>This page server has no timeline for this run (it was started elsewhere, or the server restarted). The audit log has the record when audit was on.</p>
+    {% endif %}
+    {% for note in live.notes %}<p class="note">{{ note.split("\n")[0] }}</p>{% endfor %}
+    {% if live.error %}<p class="problem" role="alert">Lab error: {{ live.error }}</p>{% endif %}
+  </section>
+
+  {% for child in live.children %}
+  <section aria-labelledby="child-{{ loop.index }}">
+    <h2 id="child-{{ loop.index }}">New process: {{ child.command|join(" ") }}</h2>
+    <p>Process id {{ child.pid }}.
+      {% if child.returncode is none %}Still running.{% else %}It ended with exit code {{ child.returncode }}.{% endif %}
+      It knows only what SQLite holds. Its own output:</p>
+    <pre class="output">{{ child.lines|join("\n") }}</pre>
+  </section>
+  {% endfor %}
+
+  {% if phase == "stopped" %}
+  <section class="panel crash" aria-labelledby="crash-h">
+    <h2 id="crash-h">The run stopped</h2>
+    <p>It stopped at {{ crash_note }}. The engine that was running it is gone. Only what it already saved in SQLite is left.</p>
+    <p>So far the outside world has {{ result.outside|length|plural("action") }}{% if result.repeats %}, {{ result.repeats }} of them repeats{% endif %}.</p>
+    <p>Durability is <strong>{{ "on" if result.settings.durability else "off" }}</strong> and idempotency keys are <strong>{{ "on" if result.settings.idempotency else "off" }}</strong> for this run.</p>
+    <form method="post" action="/runs/{{ run.id }}/resume">
+      <button type="submit">Resume in a new process</button>
+    </form>
+    <p class="hint">This starts <code>lab resume {{ run.id }}</code> as a separate program, the same as typing it in a terminal.</p>
+  </section>
+  {% endif %}
+
+  {% if phase == "waiting" %}
+  <section class="panel approval" aria-labelledby="approve-h">
+    <h2 id="approve-h">Your turn: approve or reject</h2>
+    <p>The run is {{ waiting_at }}. You are the person at this step. Read what the workflow wants to send, then decide.</p>
+    {% if review %}
+    <h3>What you review</h3>
+    <pre class="review">{{ review }}</pre>
+    {% else %}
+    <p>This page server does not have the review text for this run (durability was off and the server restarted). You can still decide.</p>
+    {% endif %}
+    <div class="decide">
+      <form method="post" action="/runs/{{ run.id }}/approve"><button type="submit">Approve</button></form>
+      <form method="post" action="/runs/{{ run.id }}/reject"><button type="submit" class="secondary">Reject</button></form>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if phase in ("done", "waiting") %}
+  {% include "_results.html" %}
+  {% endif %}
+</div>

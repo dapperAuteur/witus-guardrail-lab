@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>WitUS Guardrail Lab</h1>
+<section aria-labelledby="what">
+  <h2 id="what">What this is</h2>
+  <p>A small lab for learning why people put guardrails around AI workflows. You run a workflow, turn a guardrail off, and see what gets caught, what slips through, and what it costs.</p>
+  <p>The guardrails are: a person who approves, AI kept to one named step, runs that survive a crash, limits on what data a step can see, and an audit log. Workflows are written in the open CNCF Serverless Workflow format.</p>
+  <p>Every result is simulated. The AI, the person and the outages are scripted with a seed, so the same run gives the same answer every time. Saving each step to disk is real.</p>
+</section>
+{% for pack, templates in packs.items() %}
+<section aria-labelledby="pack-{{ pack }}">
+  <h2 id="pack-{{ pack }}">Pack: {{ pack }}</h2>
+  {% for t in templates %}
+  <article class="template" aria-labelledby="t-{{ t.name }}">
+    <h3 id="t-{{ t.name }}">{{ t.name }}</h3>
+    <p>{{ t.tasks|length }} tasks: {{ t.tasks|join(", ") }}. The one AI step is <strong>{{ t.ai_step }}</strong>.</p>
+    <p><a class="button" href="/compare?template={{ t.name }}">Compare every scenario</a></p>
+    <table>
+      <caption>Scenarios for {{ t.name }}</caption>
+      <thead>
+        <tr><th scope="col">Scenario</th><th scope="col">Kind</th><th scope="col">What happens</th><th scope="col">Try it</th></tr>
+      </thead>
+      <tbody>
+        {% for s in t.scenarios %}
+        <tr>
+          <th scope="row">{{ s.id }} {{ s.title }}</th>
+          <td>{{ s.kind }}</td>
+          <td>{{ s.summary }}{% if s.crash %} <strong>This scenario has a scripted crash.</strong>{% endif %}</td>
+          <td class="actions">
+            <a href="/run?template={{ t.name }}&amp;scenario={{ s.id }}">Run {{ s.id }}</a>
+            <a href="/compare?template={{ t.name }}&amp;scenario={{ s.id }}">Compare {{ s.id }}</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </article>
+  {% else %}
+  <p>No templates in this pack yet.</p>
+  {% endfor %}
+</section>
+{% endfor %}
+{% endblock %}

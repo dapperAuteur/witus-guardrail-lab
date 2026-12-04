@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block head %}{% if phase == "working" %}<noscript><meta http-equiv="refresh" content="1"></noscript>{% endif %}{% endblock %}
+{% block main %}
+<h1>Run {{ run.id }}: {{ scenario.id }} {{ scenario.title }}</h1>
+<dl class="facts">
+  <dt>Template</dt><dd>{{ run.template }}</dd>
+  <dt>Scenario</dt><dd>{{ scenario.summary }}</dd>
+  <dt>Seed</dt><dd>{{ run.seed }}</dd>
+  <dt>Settings</dt><dd>{{ settings_title }} ({{ settings_text }})</dd>
+</dl>
+{% for note in settings_notes %}<p class="note">Note: {{ note }}</p>{% endfor %}
+{% include "_live.html" %}
+<p class="links">
+  <a href="/runs/{{ run.id }}/audit">Audit log for this run</a>
+  <a href="/run?template={{ run.template }}&amp;scenario={{ scenario.id }}">Run this scenario again</a>
+  <a href="/compare?template={{ run.template }}&amp;scenario={{ scenario.id }}">Compare this scenario</a>
+</p>
+{% endblock %}

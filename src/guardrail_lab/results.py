@@ -68,6 +68,21 @@ class Result:
     def outcome(self) -> str:
         return OUTCOMES.get(self.run.status, self.run.status)
 
+    @property
+    def outcome_detail(self) -> str:
+        """The outcome plus the engine's detail, like "stopped by a rule, at step checkPricing: ..."."""
+        return self.outcome + (f", {self.run.detail}" if self.run.detail else "")
+
+    @property
+    def repeats(self) -> int:
+        """How many outside actions were repeats of an earlier one."""
+        return duplicates(self.outside)
+
+    @property
+    def shown_held(self) -> list[Finding]:
+        """Held items to show: none while the run waits, so nothing hints before the person reviews."""
+        return [] if self.run.status == "waiting" else self.held
+
 
 def build_result(store: Store, run_id: str) -> Result:
     run = store.get_run(run_id)
@@ -143,8 +158,7 @@ def render(result: Result) -> str:
     lines.append(f"Run {run.id}: {run.template}, {s.id} {s.title} (seed {run.seed})")
     lines.append(f"Settings: {title_for(result.settings)} ({result.settings.describe()})")
     lines += [f"Note: {note}" for note in result.settings.notes()]
-    outcome = result.outcome + (f", {run.detail}" if run.detail else "")
-    lines.append(f"Outcome: {outcome}")
+    lines.append(f"Outcome: {result.outcome_detail}")
     if run.starts > 1:
         lines.append(f"Starts: {run.starts} (it stopped and was picked up again by a new process)")
     lines.append("Caught:" + ("" if result.caught else " none"))
@@ -153,13 +167,13 @@ def render(result: Result) -> str:
     for f in result.escaped:
         lines.append(f"  - {f.label} (reached the outside world at step {f.step})")
         lines.append(f"    {f.consequence}")
-    repeats = duplicates(result.outside)
+    repeats = result.repeats
     lines.append(
         f"Outside world: {plural(len(result.outside), 'action')}"
         + (f", {repeats} of them {'a repeat' if repeats == 1 else 'repeats'}" if repeats else "")
     )
-    if result.held and run.status != "waiting":  # never hint at problems before the person reviews
-        lines.append("Held back, never sent: " + ", ".join(f.label for f in result.held))
+    if result.shown_held:  # never hint at problems before the person reviews
+        lines.append("Held back, never sent: " + ", ".join(f.label for f in result.shown_held))
     lines.append(
         f"Effort: {plural(result.person_minutes, 'person-minute')}"
         f" and {plural(result.ai_units, 'AI cost unit')}"
