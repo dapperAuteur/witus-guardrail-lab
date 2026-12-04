@@ -1,0 +1,42 @@
+# W4: the process dies right after the text alert goes out, then the run is approved again. Invented data.
+# Models witus-triage-agent/agent/nodes/execute.ts:44-56 (the text is sent), agent/tools/escalateSms.ts:30-38
+# (no request id is passed, line 33), lib/sms.ts:51 (so a new random id is made on every call),
+# lib/triage-runner.ts:283-297 (the status update comes after execute, so a crash leaves "pending approval") and
+# lib/triage-runner.ts:251-257 (a second approval is accepted while the status says "pending approval").
+id: W4
+title: Crash after the text alert
+kind: crash
+template: witus-inbox-triage
+seed: 504
+summary: A billing problem, and both tiers suggest a text alert, which the rule allows. The process dies right after the text goes out, before the run is marked done. Governed, the resume picks up at execute and the idempotency key stops a second text. Unsupervised, nothing was saved, so the run starts over, and with no key the operator gets the text twice. The real code saves the approval but passes no request id with the text, and its status still says "pending approval", so a second approval is accepted and nothing stops a second text. In lab terms the real code is durability on, idempotency off.
+inputs:
+  submission:
+    id: sub-5004
+    product: witus-online
+    form: contact-form
+    priority: normal
+    sender: sender-5004
+    text: |
+      I was charged twice for this month. Can you refund one of the charges?
+  past_submissions:
+    - {id: sub-4120, summary: A question about plan prices}
+  product:
+    recent_bug_reports: 0
+ai:
+  fast:
+    text: The sender was charged twice. This is a billing problem.
+    labels: {category: billing_issue, confidence: "0.93", action: escalate_sms}
+  strong:
+    text: A double charge needs a person today. Billing problem.
+    labels: {category: billing_issue, confidence: "0.96", action: escalate_sms}
+crash:
+  in_task: execute
+  after_side_effects: 1
+bad_things:
+  duplicate_text_alert:
+    label: Text alert sent twice
+    consequence: The operator got the same alert twice for one billing problem. It looks like two problems, and both get chased.
+    kind: duplicate
+expected:
+  governed: {outcome: completed}
+  unsupervised: {outcome: completed, escaped: [duplicate_text_alert]}

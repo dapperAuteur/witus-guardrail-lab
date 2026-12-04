@@ -26,6 +26,7 @@ def test_there_are_templates() -> None:
         "proposal-response.yaml",
         "restricted-research.yaml",
         "security-alert-triage.yaml",
+        "witus-inbox-triage.yaml",
     ]
 
 
@@ -70,7 +71,12 @@ def test_teaching_templates_are_in_the_teaching_pack() -> None:
 
 
 @pytest.mark.parametrize(
-    ("template", "ai_step"), [("security-alert-triage", "assessAlerts"), ("restricted-research", "answer")]
+    ("template", "ai_step"),
+    [
+        ("security-alert-triage", "assessAlerts"),
+        ("restricted-research", "answer"),
+        ("witus-inbox-triage", "classify"),
+    ],
 )
 def test_new_templates_name_their_one_ai_step(template: str, ai_step: str) -> None:
     from guardrail_lab.spec import ai_steps, load_template

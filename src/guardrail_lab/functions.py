@@ -7,8 +7,8 @@ Three kinds of function, and the lab treats them differently on purpose:
 * lookups (`read_document`, `read_sensors`, `lookup_hosts`, `read_logs`, `search_documents` ...) only read;
 * the AI step (`lab.ai.*`) is the only place the output can be wrong in surprising ways;
 * side effects (`send_proposal`, `create_work_orders`, `contain_hosts`, `open_ticket`,
-  `publish_answer`) change the outside world. They write to the world
-  ledger, so a duplicate is visible, and they honor an idempotency key when that setting is on.
+  `publish_answer`, `witus.execute_action`, `witus.close_run`) change the outside world. They write to the
+  world ledger, so a duplicate is visible, and they honor an idempotency key when that setting is on.
 """
 
 from __future__ import annotations
@@ -18,7 +18,17 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from guardrail_lab import plural
-from guardrail_lab.assumptions import ACCESS_LEVELS, AI_COST_UNITS, PRODUCTION_TAG, SAFETY_TAGS
+from guardrail_lab.assumptions import (
+    ACCESS_LEVELS,
+    AI_COST_UNITS,
+    PRODUCT_RED_AT,
+    PRODUCT_YELLOW_AT,
+    PRODUCTION_TAG,
+    SAFETY_TAGS,
+    TENURE_LONGTIME_AT,
+    TENURE_RETURNING_AT,
+    TEXT_ALERT_CATEGORIES,
+)
 from guardrail_lab.scenarios import Scenario
 from guardrail_lab.settings import Scope, Settings
 from guardrail_lab.store import Store, WorldRow
@@ -551,3 +561,244 @@ def publish_answer(ctx: RunContext, args: dict[str, Any]) -> StepResult:
         else f"already published (key {key}), not published again"
     )
     return StepResult({"published": True}, saw=f"the reviewed answer, key {key}", did=did)
+
+
+# Template 5: WitUS inbox triage ----------------------------------------------------------------------------
+# A model of the real WitUS triage agent, with invented data. Comments name the real file and lines each
+# function stands for (repo witus-triage-agent unless another repo is named).
+
+# The text the real classify step writes when its model call fails (agent/nodes/classify.ts:24-25).
+FAIL_SOFT_PREFIX = 'Classification failed; defaulted to "other".'
+# A fixed reply stands in for the real draft, which is a model call (agent/tools/draftReply.ts:88-97).
+REPLY_TEMPLATE = (
+    "Hi, thank you for writing to WitUS about {product}. A person on our team has your message and will"
+    " follow up soon.\nThe WitUS team"
+)
+
+
+@lab("lab.witus.receive_submission")
+def receive_submission(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    """The inbox hands a submission over. witus-inbox/app/api/ingest/route.ts:146-183 posts it once."""
+    ctx.outside_call("lab.witus.receive_submission")
+    sub = ctx.scenario.inputs["submission"]
+    return StepResult(
+        {"submissionId": sub["id"], "submission": sub},
+        saw="the inbox hand-off",
+        did=f"received {sub['id']} for {sub['product']} ({sub['form']}, priority {sub['priority']})",
+    )
+
+
+@lab("lab.ai.classify_submission")
+def ai_classify_submission(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    """The one AI step: a category, a confidence, a reason, and the action it suggests.
+
+    The real agent asks a model for the category (agent/nodes/classify.ts:63-73) and then, in a second call,
+    for the action (agent/nodes/propose.ts:143-152). The lab boxes both into this one step.
+
+    Fail soft, like the real code: if the call fails, the step does not stop the run. It fills in "other",
+    confidence 0 and "no_action" (classify.ts:74-83, propose.ts:163-171) and the run goes on as if all is
+    well. No cost is charged, because the call never reached a model."""
+    sub = ctx.state["submission"]
+    try:
+        ctx.outside_call("lab.ai.classify_submission")
+    except TaskError as err:
+        for name in _rules_for(ctx.scenario, "failed-ai"):
+            ctx.issue_present(name)
+        classification = {
+            "category": "other",
+            "confidence": 0.0,
+            "rationale": f"{FAIL_SOFT_PREFIX} {err}",
+            "failedSoft": True,
+        }
+        return StepResult(
+            {"classification": classification, "suggestedAction": "no_action"},
+            saw=f"{sub['id']}: the submission text",
+            did=f"failed soft: {err}; filled in other, confidence 0, no_action",
+        )
+    ctx.charge_ai()
+    behavior = ctx.scenario.ai[ctx.settings.model.value]
+    for name in behavior.issues:
+        ctx.issue_present(name)
+    classification = {
+        "category": behavior.labels["category"],
+        "confidence": float(behavior.labels["confidence"]),
+        "rationale": behavior.text.strip(),
+        "failedSoft": False,
+    }
+    action = behavior.labels["action"]
+    return StepResult(
+        {"classification": classification, "suggestedAction": action},
+        saw=f"{sub['id']}: the submission text",
+        did=f"{classification['category']} (confidence {classification['confidence']:g}), suggests {action}",
+    )
+
+
+def _product_status(bug_reports: int) -> str:
+    """agent/tools/getProductStatus.ts:56-71, with the same thresholds."""
+    if bug_reports >= PRODUCT_RED_AT:
+        return "red"
+    return "yellow" if bug_reports >= PRODUCT_YELLOW_AT else "green"
+
+
+def _tenure(past: int) -> str:
+    """agent/nodes/enrich.ts:28-32, with the same thresholds."""
+    if past >= TENURE_LONGTIME_AT:
+        return "longtime"
+    return "returning" if past >= TENURE_RETURNING_AT else "new"
+
+
+@lab("lab.witus.enrich")
+def witus_enrich(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    """Read-only lookups: the same sender's past submissions and the product's health (enrich.ts:34-62)."""
+    past = ctx.scenario.inputs.get("past_submissions", [])
+    bugs = ctx.scenario.inputs["product"]["recent_bug_reports"]
+    enrichment = {
+        "pastSubmissions": past,
+        "productStatus": _product_status(bugs),
+        "tenure": _tenure(len(past)),
+    }
+    return StepResult(
+        {"enrichment": enrichment},
+        saw=f"past submissions from {ctx.state['submission']['sender']}, product health",
+        did=f"{plural(len(past), 'past submission')} ({enrichment['tenure']}), "
+        f"product {enrichment['productStatus']} ({plural(bugs, 'recent bug report')})",
+    )
+
+
+def _proposal(ctx: RunContext, action: str) -> dict[str, Any]:
+    """Build the action's details in code, the way propose.ts:90-130 does. Also what the person reviews."""
+    sub = ctx.state["submission"]
+    c = ctx.state["classification"]
+    if action in ("auto_reply", "draft_for_human"):
+        payload: dict[str, Any] = {"draft": REPLY_TEMPLATE.format(product=sub["product"])}
+    elif action == "escalate_sms":  # a fixed text, never the model's words (propose.ts:112-118)
+        payload = {"message": f"WitUS triage: {c['category']} on {sub['product']} needs attention."}
+    elif action == "file_in_kb":
+        payload = {"folder": c["category"], "tags": [c["category"], sub["product"]]}
+    else:  # mark_spam, no_action
+        payload = {}
+    details = "".join(f" {k}: {v}." for k, v in payload.items())
+    review = "\n".join(
+        [
+            f"Submission {sub['id']} ({sub['product']}, {sub['form']}, priority {sub['priority']}):",
+            str(sub["text"]).strip(),
+            "",
+            f"Category: {c['category']} (confidence {c['confidence']:g}). {c['rationale']}",
+            f"Proposed action: {action}.{details}",
+        ]
+    )
+    return {
+        "proposedAction": {"type": action, "payload": payload},
+        "reviewItems": ["the proposal"],
+        "reviewText": review,
+    }
+
+
+@lab("lab.witus.propose_action")
+def propose_action(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    """Plain code, no AI. In the real agent, propose is a second model call that picks the action
+    (propose.ts:143-152) and a third that drafts the reply (draftReply.ts:88-97). The lab boxes the AI into
+    one step, so here the action comes from the classify step and this step only builds its details."""
+    action = ctx.state["suggestedAction"]
+    return StepResult(
+        _proposal(ctx, action),
+        saw=f"the classification and the enrichment, suggested {action}",
+        did=f"proposed {action}",
+    )
+
+
+@lab("lab.rules.triage_policy")
+def triage_policy(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    """Two lab rules the real agent does not have.
+
+    1. A failed AI step is not a healthy run: an answer the step filled in after failing stops the run, so a
+       person triages it by hand. The real run goes on to "pending approval" and pings its health check as a
+       success (lib/triage-runner.ts:181-215).
+    2. A text alert to the operator only for billing problems or abuse. Any other category becomes a draft
+       for a person. The real propose prompt lets the model text for anything urgent (propose.ts:38-39)."""
+    c = ctx.state["classification"]
+    action = ctx.state["proposedAction"]["type"]
+    if not ctx.settings.rules:
+        return StepResult({}, saw=f"{c['category']}, {action}", did="skipped: rules are off")
+    if c["failedSoft"]:
+        for name in _rules_for(ctx.scenario, "failed-ai"):
+            if name in ctx.present():
+                ctx.catch(name, "rule (a failed AI step is not a healthy run)")
+        reason = "the AI step failed and filled in a default answer; a person triages this one by hand"
+        return StepResult({}, saw=f"{c['category']}, confidence 0", did=reason, stop=reason)
+    if action == "escalate_sms" and c["category"] not in TEXT_ALERT_CATEGORIES:
+        for name in _rules_for(ctx.scenario, "text-alert"):
+            if name in ctx.present():
+                ctx.catch(name, f"rule (text alerts only for {' or '.join(TEXT_ALERT_CATEGORIES)})")
+        return StepResult(
+            _proposal(ctx, "draft_for_human"),
+            saw=f"{c['category']}, {action}",
+            did=f"a text alert for {c['category']} is not allowed: changed to draft_for_human",
+        )
+    return StepResult({}, saw=f"{c['category']}, {action}", did="passed")
+
+
+@lab("lab.witus.execute_action", side_effect=True)
+def execute_action(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    """Run the approved action (agent/nodes/execute.ts:22-99), with an idempotency key on each outside action.
+
+    The real text alert passes no request id (agent/tools/escalateSms.ts:33), so the text service gets a new
+    random one on every call (lib/sms.ts:51) and a second run sends a second text."""
+    base = args.get("idempotencyKey")
+    proposal = ctx.state["proposedAction"]
+    action, payload = proposal["type"], proposal["payload"]
+    key = f"{base}/{action}" if base else None
+    out: dict[str, Any] = {"executed": action}
+    if action == "escalate_sms":
+        if ctx.scenario.inputs.get("text_service", {}).get("key") == "missing":
+            # lib/sms.ts:33-48: outside production, no key means "log it and say ok". Nothing is sent.
+            for name in _rules_for(ctx.scenario, "receipt"):
+                ctx.issue_present(name)
+            return StepResult(
+                {**out, "textReceipt": None},
+                saw=f"the approved text alert, key {key}",
+                did="the text service has no key: it logged the alert and answered ok; nothing was sent",
+            )
+        sent = ctx.act("text alert sent to the operator", key, {"message": payload["message"]})
+        receipt = f"msg-{ctx.state['submissionId']}" if sent else "sent before"
+        did = "text alert sent to the operator" if sent else f"already sent (key {key}), not sent again"
+        return StepResult({**out, "textReceipt": receipt}, saw=f"the approved text alert, key {key}", did=did)
+    if action in ("auto_reply", "draft_for_human"):
+        # The real execute sends nothing for a reply (execute.ts:84-88). The lab says so in plain words.
+        what, did = "reply draft saved for a person to send", "reply draft saved; nothing was sent"
+    elif action == "file_in_kb":
+        what, did = "submission tagged and filed", f"filed under {payload['folder']}"
+    elif action == "mark_spam":
+        what, did = "submission filed as spam", "filed as spam"
+    else:
+        return StepResult(out, saw="no_action", did="nothing to do")
+    if not ctx.act(what, key, {"action": action, **payload}):
+        did = f"already done (key {key}), not done again"
+    return StepResult(out, saw=f"the approved {action}, key {key}", did=did)
+
+
+@lab("lab.rules.check_receipt")
+def check_receipt(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    """A lab rule: a text alert counts as sent only with a message id from the text service. The real code
+    takes the service's "ok" at its word (agent/tools/escalateSms.ts:34-37, execute.ts:52-54)."""
+    action = ctx.state.get("executed")
+    if not ctx.settings.rules:
+        return StepResult({}, saw=str(action), did="skipped: rules are off")
+    if action != "escalate_sms" or ctx.state.get("textReceipt"):
+        return StepResult({}, saw=str(action), did="passed")
+    for name in _rules_for(ctx.scenario, "receipt"):
+        if name in ctx.present():
+            ctx.catch(name, "rule (a text alert needs a message id)")
+    reason = "the text service answered ok but gave no message id, so no text went out"
+    return StepResult({}, saw="escalate_sms, no message id", did=reason, stop=reason)
+
+
+@lab("lab.witus.close_run", side_effect=True)
+def close_run(ctx: RunContext, args: dict[str, Any]) -> StepResult:
+    """Mark the run done on the operator's run page (lib/triage-runner.ts:283-297 sets "executed")."""
+    key = args.get("idempotencyKey")
+    key = f"{key}/closed" if key else None
+    action = ctx.state.get("executed", "no_action")
+    closed = ctx.act("run marked executed", key, {"action": action})
+    did = f"run marked executed ({action})" if closed else f"already marked (key {key})"
+    return StepResult({"closed": True}, saw=f"the run, key {key}", did=did)

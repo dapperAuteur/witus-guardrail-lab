@@ -23,6 +23,14 @@ WitUS Guardrail Lab is a teaching model of AI workflow orchestration. Every resu
     Scenarios: a normal question, a document above the asker's access, an answer with no citation, and a
     made-up specification.
 
+- **WitUS pack, template 5: the support inbox triage flow** (W1 to W7), modeled on the WitUS triage agent with
+  invented submissions. Receive a submission, one AI step (classify), read-only lookups, propose an action in
+  plain code, a policy rule step, a person approves, then execute, a receipt rule, and mark the run done.
+  Scenarios: a normal support question, a model fallback wired wrong, an injection that asks for a text alert,
+  a crash after the text alert, a text service with no key, a failed hand-off from the inbox, and a crash while
+  waiting for approval. Each scenario names the real file and line it models and says where the real code
+  differs from the lab.
+
 ## In progress
 
 - **Phase 3:** silent videos of templates 1 and 2 (S1 to S4) are recorded and waiting for narration; the blog series
@@ -32,12 +40,10 @@ WitUS Guardrail Lab is a teaching model of AI workflow orchestration. Every resu
 
 - Videos S5 and S6, one per new template: security alert triage and research over restricted documents.
 
-## Later: the WitUS pack
+## Later: more of the WitUS pack
 
-- **Template 5, the support inbox triage flow**, modeled on the WitUS triage agent: classify, enrich, propose,
-  human approval, then act or log the rejection. About fifteen scenarios drawn from how the real code behaves,
-  such as a model provider that is down, an injection inside a submission, a crash while waiting for approval,
-  and a crash after a text alert goes out. Invented data only, never real messages.
+- More triage scenarios from the same list, if the engine grows to express them: two people approving at once,
+  the same hand-off arriving twice, and a crash after the pause but before the status update.
 
 ## Ideas, not yet decided
 

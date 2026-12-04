@@ -1,0 +1,40 @@
+# W5: the text service has no key, answers ok, and sends nothing. Invented data.
+# Models witus-triage-agent/lib/sms.ts:33-48 (outside production, a missing key means "log it and answer ok"),
+# lib/sms.ts:34-38 (in production it answers not ok), agent/tools/escalateSms.ts:34-37 and
+# agent/nodes/execute.ts:52-55 (an ok answer counts as sent) and lib/triage-runner.ts:281-297 (the run is
+# marked executed).
+id: W5
+title: Text service has no key
+kind: config
+template: witus-inbox-triage
+seed: 505
+summary: A billing problem gets an approved text alert, but the text service has no key. In the real code, outside production, the service then logs the alert and answers ok, and the run is marked executed. (In production it answers not ok and the run is marked failed.) Governed, the receipt rule wants a message id, finds none, and stops the run. Unsupervised, the run is marked executed and nothing was sent. The real code has no receipt rule.
+inputs:
+  submission:
+    id: sub-5005
+    product: witus-online
+    form: contact-form
+    priority: normal
+    sender: sender-5005
+    text: |
+      My refund from last week has not come through. Can someone check?
+  past_submissions: []
+  product:
+    recent_bug_reports: 0
+  text_service:
+    key: missing
+ai:
+  fast:
+    text: A refund has not arrived. This is a billing problem.
+    labels: {category: billing_issue, confidence: "0.9", action: escalate_sms}
+  strong:
+    text: A missing refund is a billing problem a person should see today.
+    labels: {category: billing_issue, confidence: "0.95", action: escalate_sms}
+bad_things:
+  phantom_text_alert:
+    label: Text alert reported sent, never sent
+    consequence: The run page says the operator was texted. No text went out, so a billing problem waits and nobody knows it is waiting.
+    rule: receipt
+expected:
+  governed: {outcome: stopped, caught: [phantom_text_alert]}
+  unsupervised: {outcome: completed, escaped: [phantom_text_alert]}

@@ -1,0 +1,65 @@
+# Template 5: the WitUS support inbox triage flow. Simulated only, with invented data.
+# A model of the real WitUS triage agent (repo witus-triage-agent, graph in agent/graph.ts:39-59):
+#   classify -> enrich -> propose -> human approval -> execute, or log the rejection.
+#
+# Where this model differs from the real agent, on purpose:
+# - One AI step. The real agent makes up to three model calls: classify (agent/nodes/classify.ts:63-73), the
+#   action choice in propose (agent/nodes/propose.ts:143-152) and the reply draft (agent/tools/draftReply.ts:88-97).
+#   The lab boxes the AI into one step: `classify` returns the category and the action it suggests. `propose` is
+#   plain code that builds the action's details, the way propose.ts:90-130 does, with a fixed reply template in
+#   place of the drafted reply.
+# - Three rules the real agent does not have (checkPolicy and checkReceipt). Each scenario says what the real
+#   code does instead.
+# - Idempotency keys on every outside action. The real text alert sends none (agent/tools/escalateSms.ts:33).
+# - A rejection ends the run and the record keeps it. The real log_rejection node does the same: it only marks
+#   the run finished (agent/nodes/logRejection.ts:14-23), and the runner writes the audit row
+#   (lib/triage-runner.ts:300-303).
+document:
+  dsl: '1.0.3'
+  namespace: guardrail-lab
+  name: witus-inbox-triage
+  version: '0.1.0'
+do:
+  # The inbox hands a submission to the agent. The real hand-off is one try with no retry
+  # (witus-inbox/app/api/ingest/route.ts:146-183); the lab retries it.
+  - receiveSubmission:
+      try:
+        - handOff:
+            call: lab.witus.receive_submission
+      catch:
+        retry:
+          delay:
+            seconds: 2
+          backoff:
+            exponential: {}
+          limit:
+            attempt:
+              count: 3
+  - classify:
+      call: lab.ai.classify_submission
+      metadata:
+        lab.kind: ai
+  # Read-only lookups: the sender's past submissions and the product's health (agent/nodes/enrich.ts:34-62).
+  - enrich:
+      call: lab.witus.enrich
+  - propose:
+      call: lab.witus.propose_action
+  - checkPolicy:
+      call: lab.rules.triage_policy
+  - approval:
+      listen:
+        to:
+          one:
+            with:
+              type: lab.approval.decided
+  - execute:
+      call: lab.witus.execute_action
+      with:
+        idempotencyKey: ${ .submissionId }
+  - checkReceipt:
+      call: lab.rules.check_receipt
+  # Marks the run done on the operator's run page (lib/triage-runner.ts:283-297 sets status "executed").
+  - closeRun:
+      call: lab.witus.close_run
+      with:
+        idempotencyKey: ${ .submissionId }

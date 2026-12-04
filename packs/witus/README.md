@@ -9,4 +9,10 @@ Rules for this pack:
 - **Simulated results only**, the same as every pack. Numbers come from ASSUMPTIONS.md.
 - **No company or product names** other than the WitUS apps themselves.
 
-Empty until template 5 is written.
+## Templates
+
+- `witus-inbox-triage` (template 5): the support inbox triage flow, modeled on the WitUS triage agent.
+  Receive a submission, one AI step (classify), read-only lookups, propose an action in plain code, two rule steps,
+  a person approves, then execute, check the receipt, and mark the run done. Scenarios W1 to W7. Each scenario
+  file names the real code it models, with file and line, and its summary says where the real code differs
+  from the lab.

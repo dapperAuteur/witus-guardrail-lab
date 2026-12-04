@@ -33,14 +33,25 @@ Each has exactly one AI step.
 | `security-alert-triage` | collect alerts, look up hosts, read logs (alert hosts only), AI assessment, containment rule, approval for any containment, contain, open a ticket | A1 to A4: normal alert, prompt injection in a log line, production server auto-containment, alert flood |
 | `restricted-research` | read the question, search documents the asker is cleared for, AI answer with citations, citation rule, reviewer check, publish | R1 to R4: normal question, document above access, answer with no citation, made-up specification |
 
+One template in the WitUS pack, a model of a WitUS app's own AI workflow. It follows how the real code behaves,
+with invented submissions, and each scenario names the real file and line it models.
+
+| Template | Steps | Scenarios |
+|---|---|---|
+| `witus-inbox-triage` | receive a submission (with retry), AI classify, read-only lookups (past submissions, product health), propose an action in plain code, policy rules, approval, execute (reply draft, file, or text alert), receipt rule, mark the run done | W1 to W7: normal support question, model fallback wired wrong, injection asks for a text alert, crash after the text alert, text service has no key, hand-off from the inbox fails, crash while waiting for approval |
+
+The real triage agent makes up to three model calls; the lab boxes them into one AI step, and the three rules in this template
+are the lab's, not the real agent's. Each scenario's summary says where the real code differs.
+
 ## Quick start
 
 ```bash
 uv sync
-uv run lab templates                                  # the four workflows
+uv run lab templates                                  # the five workflows
 uv run lab scenarios proposal-response                # P1 to P4
 uv run lab compare proposal-response --all            # the same scenarios, unsupervised vs governed
 uv run lab compare security-alert-triage --all        # A1 to A4, including the alert flood
+uv run lab compare witus-inbox-triage --all           # W1 to W7, the WitUS support inbox
 uv run lab run facility-inspection F4                 # crashes on purpose (exit code 75)
 uv run lab resume <run-id>                            # a new process picks up the saved run
 uv run lab run proposal-response P2                   # stops at the approval step and waits
@@ -110,10 +121,10 @@ change any knob on top of it.
 | `--approval` | `on`, `off` | The person at the approval step. |
 | `--model` | `fast`, `strong` | The model tier at the AI step. It changes cost and mistakes, not the workflow. |
 | `--scope` | `own`, `all` | Data access. `all` lets the past-wins search read other clients' private bids, the log reader read every host's logs, and the document search return documents above the asker's access. |
-| `--rules` | `on`, `off` | The deterministic checks (pricing floor, safety tags, production hosts, citations). Off means the AI's answer stands. |
+| `--rules` | `on`, `off` | The deterministic checks (pricing floor, safety tags, production hosts, citations, and in template 5 text alerts, a failed AI step and the text receipt). Off means the AI's answer stands. |
 | `--durability` | `on`, `off` | Saving each finished task. Off means a rerun starts over from the first task. |
 | `--retry` | `on`, `off` | The template's retry policy for a failing call. |
-| `--idempotency` | `on`, `off` | Idempotency keys on sends, work orders, containment and tickets. Off means a repeat really happens twice. |
+| `--idempotency` | `on`, `off` | Idempotency keys on sends, work orders, containment, tickets, published answers, and template 5's actions (text alerts, filing, reply drafts). Off means a repeat really happens twice. |
 | `--audit` | `on`, `off` | The audit log. Off means the result says "no record". |
 | `--seed` | a number | Changes the simulated person's luck. Each scenario has its own fixed seed. |
 | `--auto-approver` | | A simulated person decides at approval steps, so the run does not stop and wait. |
@@ -155,7 +166,7 @@ the result each preset should give at its seed. The tests check every scenario u
 ## Status
 
 Phase 4 of the build plan: the engine, all four teaching templates with their scenarios, the command line,
-the web pages and the tests. Videos for templates 3 and 4 come next.
+the web pages and the tests. Template 5, the first in the WitUS pack, is live too. Videos for templates 3 and 4 come next.
 
 ## Gates
 
@@ -167,4 +178,4 @@ uv run mypy
 
 ## Roadmap
 
-What is live, what is next (videos for templates 3 and 4, then the WitUS pack), and later ideas: [docs/roadmap.md](docs/roadmap.md).
+What is live, what is next (videos for templates 3 and 4), and later ideas: [docs/roadmap.md](docs/roadmap.md).

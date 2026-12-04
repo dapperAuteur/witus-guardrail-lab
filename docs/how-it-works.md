@@ -59,7 +59,7 @@ At an approval step, the simulated person looks at each bad thing that is presen
 the chance in ASSUMPTIONS.md (85%). The draw is seeded by the scenario seed, the step name and the bad thing,
 so the same run gives the same answer every time, even after a crash. If the person notices anything, the
 run is rejected. Review time comes from ASSUMPTIONS.md: 6 minutes per draft, 3 minutes per safety item, 2
-minutes per containment request, 10 minutes per research answer.
+minutes per containment request, 10 minutes per research answer, 2 minutes per triage proposal.
 
 A long list wears a person down. Past the tenth item in one review, the chance of noticing a bad item drops
 to 50% (ASSUMPTIONS.md, attention under load). The step that builds the review list records where each bad
@@ -82,6 +82,16 @@ Rules are `lab.rules.*` functions. They are fixed code, never AI, and `--rules o
 | facility-inspection | severity | Raises any defect tagged electrical, gas or structural to a safety item, so it goes to a person. |
 | security-alert-triage | containment | Never cuts off a host tagged production unless a person will approve it. With approval off (or act alone), it stops the run. With a person reviewing, it puts production hosts at the top of the list. |
 | restricted-research | citation check | Stops an answer that cites no document. It checks that a source is named, not what the source says, so a made-up number with a real citation (R4) passes it and only the reviewer can catch it. |
+| witus-inbox-triage | failed AI step (checkPolicy) | Stops the run when the AI step failed and filled in a default answer (W2), so a person triages it by hand instead of the run looking healthy. |
+| witus-inbox-triage | text alerts (checkPolicy) | A text alert only for billing_issue or abuse. Any other category becomes a draft for a person (W3). It checks the category, so an injection that also changes the category would pass it. |
+| witus-inbox-triage | receipt (checkReceipt) | A text alert counts as sent only with a message id from the text service (W5). |
+
+The three template 5 rules are the lab's. The real triage agent has none of them, and each scenario says what
+it does instead.
+
+An AI step can fail soft. In template 5, when the AI call fails (W2), the step does not stop the run: it fills
+in "other", confidence 0 and "no action", the way the real agent does, and charges nothing because no model
+answered. Only a rule, a person or the record can show that it happened.
 
 The data scope works like a rule too. With `--scope own`, the past-wins search and the document search catch
 a bad thing at the search step, before the AI ever sees it.
@@ -154,7 +164,7 @@ line takes any whole number). The Assumptions page renders ASSUMPTIONS.md from t
 | `spec.py` | Load a template, check it against the official schema, enforce one AI step. |
 | `expressions.py` | The two expression shapes. |
 | `engine.py` | The interpreter: task types, retry, approval, checkpoints, crashes, the audit log. |
-| `functions.py` | The simulated `lab.*` functions for all four templates and the outside world. |
+| `functions.py` | The simulated `lab.*` functions for all five templates and the outside world. |
 | `people.py` | The simulated approver, including attention under load. |
 | `store.py` | SQLite. |
 | `settings.py` | The knobs and the two presets. |

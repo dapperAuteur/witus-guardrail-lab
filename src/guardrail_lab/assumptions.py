@@ -6,7 +6,7 @@ reads that file and fails if any value here drifts from it.
 
 from __future__ import annotations
 
-ASSUMPTIONS_VERSION = "v3"
+ASSUMPTIONS_VERSION = "v4"
 
 # Shared
 APPROVER_CATCH_RATE = 0.85  # a person catches 85% of the bad items they review
@@ -23,6 +23,7 @@ MANUAL_MINUTES = {
     "facility-inspection": 45,
     "security-alert-triage": 20,  # one alert
     "restricted-research": 90,
+    "witus-inbox-triage": 10,  # one submission: read it, look up the sender and the product, act or reply
 }
 # ... and minutes for one person to review one item at an approval step.
 REVIEW_MINUTES = {
@@ -30,6 +31,7 @@ REVIEW_MINUTES = {
     "facility-inspection": 3,
     "security-alert-triage": 2,  # one containment request
     "restricted-research": 10,  # one answer, checked against its sources
+    "witus-inbox-triage": 2,  # one proposal: the submission, its category and the action
 }
 
 # Facility inspection: the severity rule's list.
@@ -40,6 +42,16 @@ PRODUCTION_TAG = "production"
 
 # Restricted research: access levels, lowest first. A reader may see a document at or below their level.
 ACCESS_LEVELS = ("open", "internal", "restricted")
+
+# WitUS inbox triage: the text alert rule's categories. Any other category becomes a draft for a person.
+TEXT_ALERT_CATEGORIES = ("billing_issue", "abuse")
+# Product health from bug reports in the last 7 days, copied from the real agent
+# (agent/tools/getProductStatus.ts:56-71): red at 3 or more, yellow at 1 or more, else green.
+PRODUCT_RED_AT = 3
+PRODUCT_YELLOW_AT = 1
+# Sender tenure from past submissions, copied from the real agent (agent/nodes/enrich.ts:28-32).
+TENURE_RETURNING_AT = 1
+TENURE_LONGTIME_AT = 3
 
 
 # Missing numbers -------------------------------------------------------------------------------------------
