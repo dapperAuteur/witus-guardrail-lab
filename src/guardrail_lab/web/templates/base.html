@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>{{ title }} | WitUS Guardrail Lab</title>
   <link rel="stylesheet" href="/static/lab.css">
+  <script src="/static/theme.js"></script>
   <script src="/static/{{ HTMX_FILE }}" defer></script>
   {% block head %}{% endblock %}
 </head>
@@ -23,6 +24,14 @@
           <li><a href="/assumptions">Assumptions</a></li>
         </ul>
       </nav>
+      <fieldset class="theme" data-theme-switch hidden>
+        <legend>Colors</legend>
+        <label><input type="radio" name="theme" value="system"> System</label>
+        <label><input type="radio" name="theme" value="light"> Light</label>
+        <label><input type="radio" name="theme" value="dark"> Dark</label>
+        <p class="theme-status" data-theme-status></p>
+      </fieldset>
+      <noscript><p class="theme-note">Colors follow your system's light or dark setting.</p></noscript>
     </div>
   </header>
   <main id="main" class="wrap" tabindex="-1">

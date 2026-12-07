@@ -102,7 +102,10 @@ presets' values are always listed. The Assumptions page uses markdown-it-py (pin
 into HTML on this computer.
 
 The pages are made to be filmed at 1920 by 1080: 20 pixel base text, labels on every control, a visible
-focus ring, and light and dark colors that follow the system setting.
+focus ring, and light and dark colors. The Colors switch in the header picks System (follow the computer's
+setting), Light or Dark, and says which one is showing; the choice is kept in this browser. Tables carry
+darker rules, a heavier rule between columns than between rows, stripes, and a highlight on the row being
+read; `tests/test_contrast.py` checks those colors as contrast ratios in both schemes.
 
 When you start F4 in the browser, the engine runs in the page server and stops at the scripted crash. The
 resume is the real test: a new process that reads SQLite. With durability and idempotency keys on, it picks
