@@ -14,8 +14,13 @@
   --escaped-bg: #fcecea;
   --note-bg: #fff6d8;
   --focus: #b35c00;
-  --stripe: rgba(22, 24, 27, 0.07); /* laid over a cell, so it works on banded and plain cells alike */
-  --band: #e6eef8;
+  /* Table colors. tests/test_contrast.py checks them as numbers in both schemes. */
+  --grid: #59616d; /* rules between cells: 6.3:1 on the panel, 3.9:1 on the darkest cell */
+  --stripe: rgba(22, 24, 27, 0.12); /* laid over a cell, so it works on banded and plain cells alike */
+  --hover: rgba(11, 79, 138, 0.16); /* the row under the pointer or holding focus */
+  --head-bg: #dde3ea;
+  --band: #d9e6f7;
+  --band-head: #c3d6ef;
   --chip-bg: #f1f2f4;
   --custom: #6b2d8f;
   --custom-bg: #f5edfa;
@@ -40,8 +45,12 @@
     --escaped-bg: #3a1a19;
     --note-bg: #3a3217;
     --focus: #ffb86b;
-    --stripe: rgba(255, 255, 255, 0.07);
-    --band: #1c2837;
+    --grid: #8b939e;
+    --stripe: rgba(255, 255, 255, 0.10);
+    --hover: rgba(140, 193, 255, 0.16);
+    --head-bg: #2e343e;
+    --band: #1f3350;
+    --band-head: #2a4569;
     --chip-bg: #262a31;
     --custom: #dcb8ff;
     --custom-bg: #2c2138;
@@ -108,20 +117,27 @@ h2 { font-size: 1.4rem; margin: 1.5rem 0 0.5rem; }
 h3 { font-size: 1.15rem; margin: 1.25rem 0 0.5rem; }
 h4 { font-size: 1rem; margin: 1rem 0 0.25rem; }
 
+/* Tables. Rows and columns get their own contrast (BAM, 2026-12-07): darker rules, a heavier rule
+   between columns than between rows, a stronger stripe, a tinted header with a thick rule under it,
+   and a highlight on the row being read. tests/test_contrast.py holds the floor. */
 table { border-collapse: collapse; width: 100%; margin: 0.5rem 0 1rem; background: var(--panel); }
 caption { text-align: left; color: var(--muted); padding: 0.25rem 0; }
-th, td { border: 1px solid var(--line); padding: 0.35rem 0.6rem; text-align: left; vertical-align: top; }
-thead th { background: var(--bg); }
+th, td { border: 1px solid var(--grid); padding: 0.35rem 0.6rem; text-align: left; vertical-align: top; }
+:is(th, td) + :is(th, td) { border-left-width: 2px; }
+thead th { background: var(--head-bg); }
+thead tr:last-child > * { border-bottom: 3px solid var(--text); }
 td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .group-start { border-left: 4px solid var(--text); }
 
 /* Zebra rows on every table. The stripe is a see-through layer, so a banded column keeps its tint. */
 table.striped tbody tr:nth-child(even) > * { background-image: linear-gradient(var(--stripe), var(--stripe)); }
+/* The row under the pointer, or holding keyboard focus, so a long row can be read across. */
+table.striped tbody tr:is(:hover, :focus-within) > * { background-image: linear-gradient(var(--hover), var(--hover)); }
 /* Column bands: the second half of the compare table has its own tint. */
 .band { background-color: var(--band); }
-thead th.band { background-color: var(--band); }
+thead th.band { background-color: var(--band-head); }
 tr.start th { background: var(--note-bg); }
-tfoot th, tfoot td { font-weight: 700; }
+tfoot th, tfoot td { font-weight: 700; border-top: 3px solid var(--text); }
 .scroll { overflow-x: auto; }
 .actions a { display: inline-block; margin-right: 1rem; }
 
