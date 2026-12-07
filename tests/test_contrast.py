@@ -37,11 +37,18 @@ def _variables(block: str) -> Variables:
     return {name: value.strip() for name, value in re.findall(r"--([\w-]+):\s*([^;]+);", block)}
 
 
+def _dark_copies(css: str) -> tuple[Variables, Variables]:
+    """The dark colors appear twice: from the system setting, and chosen with the page's switch."""
+    media = css.index("@media (prefers-color-scheme: dark)")
+    from_system = _variables(_block(css, css.index(':root:not([data-theme="light"])', media)))
+    chosen = _variables(_block(css, css.index(':root[data-theme="dark"] {')))
+    return from_system, chosen
+
+
 def schemes() -> dict[str, Variables]:
     css = CSS.read_text(encoding="utf-8")
     light = _variables(_block(css, css.index(":root")))
-    media = css.index("@media (prefers-color-scheme: dark)")
-    dark = {**light, **_variables(_block(css, css.index(":root", media)))}
+    dark = {**light, **_dark_copies(css)[0]}
     return {"light": light, "dark": dark}
 
 
@@ -146,3 +153,9 @@ def test_tables_use_the_table_colors() -> None:
         r"thead th\.band \{ background-color: var\(--band-head\); \}",
     ):
         assert re.search(rule, css), f"lab.css no longer has: {rule}"
+
+
+def test_both_dark_copies_match() -> None:
+    from_system, chosen = _dark_copies(CSS.read_text(encoding="utf-8"))
+    assert from_system == chosen
+    assert len(chosen) > 20
