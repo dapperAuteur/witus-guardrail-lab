@@ -85,6 +85,26 @@ def test_every_page_carries_the_label(client: TestClient, url: str) -> None:
     assert disclaimer, "the simulated-results notice is on every page"
     assert '<a href="/assumptions">ASSUMPTIONS.md</a>' in disclaimer.group(1)
     assert "Every result in this lab is simulated." in text(disclaimer.group(1))
+    # The color switch: in the header, its script in <head> without defer so a chosen scheme is set
+    # before the page paints, and a sentence for readers without JavaScript.
+    head = response.text.split("</head>")[0]
+    assert '<script src="/static/theme.js"></script>' in head
+    fieldset = r'<fieldset class="theme" data-theme-switch hidden>(.*?)</fieldset>'
+    switch = re.search(fieldset, response.text, re.S)
+    assert switch, "the color switch is in the header"
+    assert re.findall(r'<input type="radio" name="theme" value="(\w+)">', switch.group(1)) == [
+        "system",
+        "light",
+        "dark",
+    ]
+    assert "data-theme-status" in switch.group(1)
+    assert "Colors follow your system's light or dark setting." in response.text
+
+
+def test_theme_script_is_served(client: TestClient) -> None:
+    script = client.get("/static/theme.js")
+    assert script.status_code == 200
+    assert "prefers-color-scheme: dark" in script.text and "localStorage" in script.text
 
 
 def test_home_lists_templates_by_pack_with_scenarios(client: TestClient) -> None:
