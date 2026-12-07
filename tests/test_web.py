@@ -89,6 +89,7 @@ def test_every_page_carries_the_label(client: TestClient, url: str) -> None:
     # before the page paints, and a sentence for readers without JavaScript.
     head = response.text.split("</head>")[0]
     assert '<script src="/static/theme.js"></script>' in head
+    assert '<script src="/static/table.js" defer></script>' in head
     fieldset = r'<fieldset class="theme" data-theme-switch hidden>(.*?)</fieldset>'
     switch = re.search(fieldset, response.text, re.S)
     assert switch, "the color switch is in the header"
@@ -105,6 +106,12 @@ def test_theme_script_is_served(client: TestClient) -> None:
     script = client.get("/static/theme.js")
     assert script.status_code == 200
     assert "prefers-color-scheme: dark" in script.text and "localStorage" in script.text
+
+
+def test_table_script_is_served(client: TestClient) -> None:
+    script = client.get("/static/table.js")
+    assert script.status_code == 200
+    assert "col-hot" in script.text and "cross" in script.text and "focusin" in script.text
 
 
 def test_home_lists_templates_by_pack_with_scenarios(client: TestClient) -> None:

@@ -99,6 +99,8 @@ def backgrounds(v: Variables) -> dict[str, RGB]:
         "restart row": solid(v, "note-bg"),
         "highlighted": over(v, "hover", panel),
         "band, highlighted": over(v, "hover", band),
+        "header, highlighted": over(v, "hover", solid(v, "head-bg")),
+        "band header, highlighted": over(v, "hover", solid(v, "band-head")),
     }
 
 
@@ -113,6 +115,33 @@ def test_rules_between_cells_reach_3_to_1(scheme: str) -> None:
     bg = backgrounds(v)
     low = {k: round(contrast(grid, bg[k]), 2) for k in BODY if contrast(grid, bg[k]) < RULE_FLOOR}
     assert not low, f"{scheme}: rules between cells too faint on {low}"
+
+
+@pytest.mark.parametrize("scheme", SCHEMES)
+def test_column_rules_are_stronger_than_row_rules(scheme: str) -> None:
+    v = SCHEMES[scheme]
+    bg = backgrounds(v)
+    for k in BODY:
+        column, row = contrast(solid(v, "grid-col"), bg[k]), contrast(solid(v, "grid"), bg[k])
+        assert column > row * 1.3, f"{scheme}: {k}: columns {column:.2f}, rows {row:.2f}"
+
+
+@pytest.mark.parametrize("scheme", SCHEMES)
+def test_lit_row_column_and_cell_stand_out(scheme: str) -> None:
+    """The highlight differs from every resting background, and its edges (the crossing cell's outline
+    too) reach 3:1 on all of them."""
+    v = SCHEMES[scheme]
+    bg = backgrounds(v)
+    lit = ("highlighted", "band, highlighted", "header, highlighted", "band header, highlighted")
+    edge = solid(v, "hl-edge")
+    faint = {k: round(contrast(edge, bg[k]), 2) for k in (*BODY, *lit) if contrast(edge, bg[k]) < RULE_FLOOR}
+    assert not faint, f"{scheme}: highlight edges too faint on {faint}"
+    pairs = {
+        "lit plain cell": (bg["highlighted"], bg["plain"]),
+        "lit band cell": (bg["band, highlighted"], bg["band"]),
+    }
+    weak = {k: round(contrast(a, b), 3) for k, (a, b) in pairs.items() if contrast(a, b) < 1.15}
+    assert not weak, f"{scheme}: highlight too weak: {weak}"
 
 
 @pytest.mark.parametrize("scheme", SCHEMES)
@@ -136,7 +165,8 @@ def test_cell_text_keeps_4_5_to_1(scheme: str) -> None:
         f"{ink} on {name}": round(contrast(color, bg), 2)
         for ink, color in inks.items()
         for name, bg in backgrounds(v).items()
-        if contrast(color, bg) < TEXT_FLOOR
+        # Header cells hold text, never links.
+        if not (ink == "link" and "header" in name) and contrast(color, bg) < TEXT_FLOOR
     }
     assert not low, f"{scheme}: {low}"
 
@@ -145,11 +175,14 @@ def test_tables_use_the_table_colors() -> None:
     css = CSS.read_text(encoding="utf-8")
     for rule in (
         r"th, td \{[^}]*border: 1px solid var\(--grid\)",
-        r":is\(th, td\) \+ :is\(th, td\) \{ border-left-width: 2px; \}",
+        r":is\(th, td\) \+ :is\(th, td\) \{ border-left: 2px solid var\(--grid-col\); \}",
+        r"table\.striped \.col-hot \{ box-shadow",
+        r"table\.striped \.cross \{ outline: 3px solid var\(--hl-edge\)",
         r"thead th \{ background: var\(--head-bg\); \}",
         r"thead tr:last-child > \* \{ border-bottom: 3px solid var\(--text\); \}",
         r"tr:nth-child\(even\) > \* \{ background-image: linear-gradient\(var\(--stripe\)",
-        r"tr:is\(:hover, :focus-within\) > \* \{ background-image: linear-gradient\(var\(--hover\)",
+        r"tr:is\(:hover, :focus-within\) > \*,\ntable\.striped \.col-hot \{ "
+        r"background-image: linear-gradient\(var\(--hover\)",
         r"thead th\.band \{ background-color: var\(--band-head\); \}",
     ):
         assert re.search(rule, css), f"lab.css no longer has: {rule}"

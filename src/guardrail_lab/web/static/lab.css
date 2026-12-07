@@ -15,9 +15,11 @@
   --note-bg: #fff6d8;
   --focus: #b35c00;
   /* Table colors. tests/test_contrast.py checks them as numbers in both schemes. */
-  --grid: #59616d; /* rules between cells: 6.3:1 on the panel, 3.9:1 on the darkest cell */
-  --stripe: rgba(22, 24, 27, 0.12); /* laid over a cell, so it works on banded and plain cells alike */
-  --hover: rgba(11, 79, 138, 0.16); /* the row under the pointer or holding focus */
+  --grid: #4d545e; /* rules between rows */
+  --grid-col: #2b3036; /* rules between columns: darker than between rows */
+  --stripe: rgba(22, 24, 27, 0.17); /* laid over a cell, so it works on banded and plain cells alike */
+  --hover: rgba(11, 79, 138, 0.2); /* the row and the column under the pointer or holding focus */
+  --hl-edge: #0b4f8a; /* edges of the lit row, column and cell */
   --head-bg: #dde3ea;
   --band: #d9e6f7;
   --band-head: #c3d6ef;
@@ -47,9 +49,11 @@
     --escaped-bg: #3a1a19;
     --note-bg: #3a3217;
     --focus: #ffb86b;
-    --grid: #8b939e;
-    --stripe: rgba(255, 255, 255, 0.10);
+    --grid: #9aa2ad;
+    --grid-col: #cfd5dc;
+    --stripe: rgba(255, 255, 255, 0.13);
     --hover: rgba(140, 193, 255, 0.16);
+    --hl-edge: #8cc1ff;
     --head-bg: #2e343e;
     --band: #1f3350;
     --band-head: #2a4569;
@@ -76,9 +80,11 @@
   --escaped-bg: #3a1a19;
   --note-bg: #3a3217;
   --focus: #ffb86b;
-  --grid: #8b939e;
-  --stripe: rgba(255, 255, 255, 0.10);
+  --grid: #9aa2ad;
+  --grid-col: #cfd5dc;
+  --stripe: rgba(255, 255, 255, 0.13);
   --hover: rgba(140, 193, 255, 0.16);
+  --hl-edge: #8cc1ff;
   --head-bg: #2e343e;
   --band: #1f3350;
   --band-head: #2a4569;
@@ -163,7 +169,7 @@ h4 { font-size: 1rem; margin: 1rem 0 0.25rem; }
 table { border-collapse: collapse; width: 100%; margin: 0.5rem 0 1rem; background: var(--panel); }
 caption { text-align: left; color: var(--muted); padding: 0.25rem 0; }
 th, td { border: 1px solid var(--grid); padding: 0.35rem 0.6rem; text-align: left; vertical-align: top; }
-:is(th, td) + :is(th, td) { border-left-width: 2px; }
+:is(th, td) + :is(th, td) { border-left: 2px solid var(--grid-col); }
 thead th { background: var(--head-bg); }
 thead tr:last-child > * { border-bottom: 3px solid var(--text); }
 td.n { text-align: right; font-variant-numeric: tabular-nums; }
@@ -171,8 +177,14 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Zebra rows on every table. The stripe is a see-through layer, so a banded column keeps its tint. */
 table.striped tbody tr:nth-child(even) > * { background-image: linear-gradient(var(--stripe), var(--stripe)); }
-/* The row under the pointer, or holding keyboard focus, so a long row can be read across. */
-table.striped tbody tr:is(:hover, :focus-within) > * { background-image: linear-gradient(var(--hover), var(--hover)); }
+/* The row and the column under the pointer, or holding keyboard focus, and the cell where they cross
+   (outlined, not darker, so its links keep 4.5:1).
+   CSS lights the row; table.js marks the column (.col-hot) and the crossing cell (.cross). */
+table.striped tbody tr:is(:hover, :focus-within) > *,
+table.striped .col-hot { background-image: linear-gradient(var(--hover), var(--hover)); }
+table.striped tbody tr:is(:hover, :focus-within) > * { box-shadow: inset 0 2px 0 var(--hl-edge), inset 0 -2px 0 var(--hl-edge); }
+table.striped .col-hot { box-shadow: inset 2px 0 0 var(--hl-edge), inset -2px 0 0 var(--hl-edge); }
+table.striped .cross { outline: 3px solid var(--hl-edge); outline-offset: -3px; }
 /* Column bands: the second half of the compare table has its own tint. */
 .band { background-color: var(--band); }
 thead th.band { background-color: var(--band-head); }
